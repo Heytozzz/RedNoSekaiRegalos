@@ -1,7 +1,32 @@
 // Lógica principal.
 const $ = (sel) => document.querySelector(sel);
+
+// Colores de las envolturas de regalo. Para añadir uno, basta con otra entrada aquí
+// (la clave es lo que se guarda en la base de datos, en la columna wrap_color).
+const ENVOLTURAS = {
+  verde:    { nombre: 'Verde pino',      papel: '#2f5d46', lazo: '#e8c883', lazoOsc: '#b8923f', texto: '#f5e9d4' },
+  rojo:     { nombre: 'Rojo cálido',     papel: '#b8323f', lazo: '#f5e9d4', lazoOsc: '#d7c7a8', texto: '#fff1dc' },
+  amarillo: { nombre: 'Amarillo pastel', papel: '#f3e3a0', lazo: '#c4505f', lazoOsc: '#8c1c2c', texto: '#4a2230' },
+  azul:     { nombre: 'Azul noche',      papel: '#27396b', lazo: '#c9d3e6', lazoOsc: '#8f9fc4', texto: '#eef4ff' },
+  rosa:     { nombre: 'Rosa pastel',     papel: '#f2b8c6', lazo: '#2f5d46', lazoOsc: '#1f4033', texto: '#4a2230' },
+  crema:    { nombre: 'Crema',           papel: '#f5e9d4', lazo: '#b8323f', lazoOsc: '#8c1c2c', texto: '#4a2230' },
+  dorado:   { nombre: 'Dorado',          papel: '#d9b36a', lazo: '#8c1c2c', lazoOsc: '#5e1220', texto: '#2a121b' }
+};
+const ENVOLTURA_DEFECTO = 'rojo';
+const envoltura = (clave) => ENVOLTURAS[clave] || ENVOLTURAS[ENVOLTURA_DEFECTO];
+
+// Preferencias del navegador (si el almacenamiento está bloqueado, la página sigue funcionando).
+const LS_MODO = 'rns_modo_editor';
+const LS_REVELADAS = 'rns_reveladas';
+const leerLS = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const escribirLS = (k, v) => { try { localStorage.setItem(k, v); } catch { /* sin almacenamiento */ } };
+const cargarReveladas = () => {
+  try { return new Set(JSON.parse(leerLS(LS_REVELADAS) || '[]')); } catch { return new Set(); }
+};
+
 const state = {
   session: null, editor: false,
+  modoEditor: leerLS(LS_MODO) !== '0', // el switch "Modo editor / Solo ver" (solo lo usan los editores)
   cards: [], filtro: null,
   editing: null, imagenBlob: null, previewUrl: null,
   nuevaId: null // id de la tarjeta recién creada (para su animación)
@@ -9,6 +34,14 @@ const state = {
 
 // Ids que ya se animaron: así la entrada no se repite al filtrar ni al volver a pintar el feed.
 const animados = new Set();
+
+// Tarjetas envueltas que este navegador ya desenvolvió. Los visitantes la guardan en el
+// navegador; a los editores no se les guarda, para que puedan previsualizar las envolturas.
+let reveladas = cargarReveladas();
+const guardarReveladas = () => { if (!state.editor) escribirLS(LS_REVELADAS, JSON.stringify([...reveladas])); };
+
+// Hay controles de edición solo si la cuenta es de editor Y el switch está en "Modo editor".
+const editando = () => state.editor && state.modoEditor;
 
 function setStatus(msg, isError = false) {
   const el = $('#estado');
@@ -21,12 +54,21 @@ function renderAuth() {
   const logged = !!state.session;
   $('#btn-entrar').hidden = logged;
   $('#btn-salir').hidden = !logged;
-  $('#usuario').hidden = !logged;
-  $('#usuario').textContent = logged
-    ? `${state.session.user.email} (${state.editor ? 'editor' : 'solo lectura'})`
-    : '';
-  $('#btn-nueva').hidden = !state.editor;
-  document.body.classList.toggle('es-editor', state.editor);
+  $('#sw-modo').hidden = !state.editor;
+  $('#sw-editor').checked = state.modoEditor;
+  $('#sw-texto').textContent = state.modoEditor ? 'Modo editor' : 'Solo ver';
+  $('#btn-nueva').hidden = !editando();
+  document.body.classList.toggle('es-editor', editando());
+}
+
+function initModo() {
+  $('#sw-editor').addEventListener('change', (e) => {
+    state.modoEditor = e.target.checked;
+    escribirLS(LS_MODO, state.modoEditor ? '1' : '0');
+    reveladas = cargarReveladas(); // lo que el editor desenvolvió "de prueba" vuelve a envolverse
+    renderAuth();
+    renderFeed();
+  });
 }
 
 async function applySession(session) {
@@ -118,11 +160,12 @@ function mostrarImagenActual(card) {
 
 // card = null → crear; card = tarjeta → editar
 function abrirFormulario(card = null) {
-  if (!state.editor) return;
+  if (!editando()) return;
   state.editing = card;
   $('#form-tarjeta').reset();
   limpiarImagen();
   $('#f-msg').textContent = '';
+  setEnvoltura(card ? !!card.wrapped : false, card?.wrap_color);
   $('#dlg-titulo').textContent = card ? 'Editar tarjeta' : 'Nueva tarjeta';
   $('#f-imagen').required = !card; // al editar, la imagen es opcional
 
@@ -139,6 +182,30 @@ function abrirFormulario(card = null) {
     ...destinatarios.map((d) => Object.assign(document.createElement('option'), { value: d }))
   );
   $('#dlg-tarjeta').showModal();
+}
+
+function setEnvoltura(envuelta, color) {
+  $('#f-envuelta').checked = envuelta;
+  $('#f-colores').hidden = !envuelta;
+  const clave = ENVOLTURAS[color] ? color : ENVOLTURA_DEFECTO;
+  const radio = document.querySelector(`input[name="f-color"][value="${clave}"]`);
+  if (radio) radio.checked = true;
+}
+
+function initColoresEnvoltura() {
+  const cont = $('#f-colores');
+  cont.replaceChildren(...Object.entries(ENVOLTURAS).map(([clave, e]) => {
+    const lab = el('label', 'muestra');
+    const radio = document.createElement('input');
+    radio.type = 'radio'; radio.name = 'f-color'; radio.value = clave;
+    const color = el('span', 'muestra-color');
+    color.style.setProperty('--env', e.papel);
+    color.style.setProperty('--lazo', e.lazo);
+    lab.append(radio, color, el('span', 'muestra-nombre', e.nombre));
+    return lab;
+  }));
+  $('#f-envuelta').addEventListener('change', () => { cont.hidden = !$('#f-envuelta').checked; });
+  setEnvoltura(false);
 }
 
 function initFormulario() {
@@ -174,10 +241,10 @@ function initFormulario() {
     e.preventDefault();
     const msg = $('#f-msg');
     const btn = $('#btn-guardar');
-    const editando = state.editing;
+    const tarjetaEditada = state.editing;
 
-    if (!state.editor) { msg.textContent = 'No tienes permiso de editor.'; return; }
-    if (!editando && !state.imagenBlob) { msg.textContent = 'Elige una imagen válida.'; return; }
+    if (!editando()) { msg.textContent = 'No tienes permiso de editor.'; return; }
+    if (!tarjetaEditada && !state.imagenBlob) { msg.textContent = 'Elige una imagen válida.'; return; }
 
     const title = $('#f-titulo').value.trim();
     const recipient = $('#f-destinatario').value.trim();
@@ -187,15 +254,19 @@ function initFormulario() {
       title,
       description: $('#f-descripcion').value.trim(),
       recipient,
-      imageBlob: state.imagenBlob // null al editar sin cambiar la imagen
+      imageBlob: state.imagenBlob, // null al editar sin cambiar la imagen
+      wrapped: $('#f-envuelta').checked,
+      wrap_color: $('#f-envuelta').checked
+        ? (document.querySelector('input[name="f-color"]:checked')?.value || ENVOLTURA_DEFECTO)
+        : null
     };
 
     btn.disabled = true;
     msg.textContent = 'Guardando…';
     try {
-      if (editando) {
-        const { card: actualizada, avisoImagen } = await Storage.updateCard(editando, datos);
-        const i = state.cards.findIndex((c) => c.id === editando.id);
+      if (tarjetaEditada) {
+        const { card: actualizada, avisoImagen } = await Storage.updateCard(tarjetaEditada, datos);
+        const i = state.cards.findIndex((c) => c.id === tarjetaEditada.id);
         if (i >= 0) state.cards[i] = actualizada;
         if (avisoImagen) setStatus(`Tarjeta actualizada, pero la imagen anterior no se pudo borrar del almacenamiento (${avisoImagen}).`, true);
         else setStatus(`Tarjeta actualizada · ${state.cards.length} tarjeta(s)`);
@@ -219,7 +290,7 @@ function initFormulario() {
 }
 
 async function eliminarTarjeta(card) {
-  if (!state.editor) return;
+  if (!editando()) return;
   if (!confirm(`¿Eliminar "${card.title}"? Esta acción no se puede deshacer.`)) return;
   try {
     const { avisoImagen } = await Storage.deleteCard(card);
@@ -233,8 +304,6 @@ async function eliminarTarjeta(card) {
 }
 
 // ---------- Feed (publicaciones estilo Instagram) ----------
-const fechaFmt = new Intl.DateTimeFormat('es', { dateStyle: 'medium' });
-
 // Todo el texto se inserta con textContent (nunca innerHTML) para evitar inyección de HTML.
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -250,21 +319,21 @@ function boton(texto, className, onClick) {
   return b;
 }
 
-function crearPost(card) {
-  const post = el('article', 'post');
-  post.dataset.id = card.id;
+function etiquetaEnvuelta(card) {
+  const e = envoltura(card.wrap_color);
+  const tag = el('span', 'post-env', 'Envuelta');
+  tag.style.setProperty('--env', e.papel);
+  tag.style.setProperty('--env-texto', e.texto);
+  tag.title = `Envoltura: ${e.nombre}`;
+  return tag;
+}
 
+function crearCabecera(card, conAcciones) {
   const head = el('header', 'post-head');
-  const inicial = (Array.from(card.recipient.trim())[0] || '?').toUpperCase();
-  const quien = el('div', 'post-quien');
-  quien.append(
-    el('strong', 'post-para', `Para ${card.recipient}`),
-    el('small', 'post-fecha', fechaFmt.format(new Date(card.created_at)))
-  );
-  head.append(el('span', 'post-avatar', inicial), quien);
-
-  // Solo editores ven estos botones (la seguridad real la ponen las reglas del servidor).
-  if (state.editor) {
+  head.append(el('strong', 'post-para', `Para ${card.recipient}`));
+  if (conAcciones) {
+    if (card.wrapped) head.append(etiquetaEnvuelta(card));
+    // Solo en modo editor (la seguridad real la ponen las reglas del servidor).
     const acciones = el('div', 'post-acciones');
     acciones.append(
       boton('Editar', 'btn-editar', () => abrirFormulario(card)),
@@ -272,7 +341,15 @@ function crearPost(card) {
     );
     head.append(acciones);
   }
-  post.append(head);
+  return head;
+}
+
+function crearPost(card) {
+  if (card.wrapped && !editando() && !reveladas.has(card.id)) return crearPostEnvuelto(card);
+
+  const post = el('article', 'post');
+  post.dataset.id = card.id;
+  post.append(crearCabecera(card, editando()));
 
   if (card.imageUrl) {
     const img = el('img', 'post-img');
@@ -289,6 +366,74 @@ function crearPost(card) {
   cuerpo.append(boton('Abrir regalo', 'btn-abrir', () => abrirVisor(card)));
   post.append(cuerpo);
   return post;
+}
+
+// Tarjeta envuelta: NO se pone en la página ni la imagen ni el título ni la descripción
+// hasta que se desenvuelve (solo el destinatario, para que el filtro siga funcionando).
+function crearPostEnvuelto(card) {
+  const post = el('article', 'post post-envuelto');
+  post.dataset.id = card.id;
+  post.append(crearCabecera(card, false));
+
+  const e = envoltura(card.wrap_color);
+  const media = el('div', 'post-media');
+  const papel = el('button', 'envoltura');
+  papel.type = 'button';
+  papel.setAttribute('aria-label', `Desenvolver el regalo para ${card.recipient}`);
+  papel.style.setProperty('--env', e.papel);
+  papel.style.setProperty('--lazo', e.lazo);
+  papel.style.setProperty('--lazo-osc', e.lazoOsc);
+  const mono = el('span', 'mono');
+  mono.append(el('i'), el('i'), el('b'));
+  papel.append(el('span', 'papel izq'), el('span', 'papel der'), mono);
+  media.append(papel);
+  post.append(media);
+
+  const cuerpo = el('div', 'post-cuerpo');
+  cuerpo.append(
+    el('strong', 'post-titulo', 'Un regalo sorpresa'),
+    el('p', 'post-desc', 'Desenvuélvelo para descubrir qué es.'),
+    boton('Desenvolver', 'btn-abrir', () => desenvolver(card, post))
+  );
+  post.append(cuerpo);
+  papel.addEventListener('click', () => desenvolver(card, post));
+  return post;
+}
+
+// Animación: el moño sale volando, el papel se abre por la mitad y debajo aparece el regalo.
+function desenvolver(card, post) {
+  if (post.dataset.abriendo) return;
+  post.dataset.abriendo = '1';
+  const media = post.querySelector('.post-media');
+  const papel = post.querySelector('.envoltura');
+  post.querySelector('.btn-abrir').disabled = true;
+
+  reveladas.add(card.id);
+  guardarReveladas();
+
+  let hecho = false;
+  const terminar = () => {
+    if (hecho) return;
+    hecho = true;
+    const real = crearPost(card); // ya revelada: se pinta normal
+    real.classList.add('revelado');
+    post.replaceWith(real); // si el feed se repintó mientras tanto, esto no hace nada
+    real.querySelector('.btn-abrir')?.focus({ preventScroll: true });
+  };
+  if (sinMovimiento()) { terminar(); return; }
+
+  // El contenido real se coloca debajo del papel, que se abre encima.
+  if (card.imageUrl) {
+    const img = el('img', 'post-img');
+    img.src = card.imageUrl;
+    img.alt = '';
+    media.prepend(img);
+  }
+  media.classList.add('desenvolviendo');
+  const r = media.getBoundingClientRect();
+  setTimeout(() => window.Efectos?.destellos(r.left + r.width / 2, r.top + r.height / 2, 34), 320);
+  papel.querySelector('.papel.der').addEventListener('animationend', terminar, { once: true });
+  setTimeout(terminar, 1800); // por si el navegador no llega a emitir animationend
 }
 
 // Chips para filtrar por destinatario (solo si hay 2 o más).
@@ -315,7 +460,7 @@ function renderFeed() {
     ? state.cards.filter((c) => c.recipient === state.filtro)
     : state.cards;
 
-  vacio.textContent = state.editor
+  vacio.textContent = editando()
     ? 'Aún no hay regalos. ¡Crea la primera tarjeta!'
     : 'Aún no hay regalos por aquí.';
   vacio.hidden = visibles.length > 0;
@@ -364,7 +509,7 @@ function abrirVisor(card) {
   titulo.id = 'ver-titulo';
   const cuerpo = el('div', 'ver-cuerpo');
   cuerpo.append(
-    el('p', 'ver-para', `Para ${card.recipient} · ${fechaFmt.format(new Date(card.created_at))}`),
+    el('p', 'ver-para', `Para ${card.recipient}`),
     titulo
   );
   if (card.description) cuerpo.append(el('p', 'ver-desc', card.description));
@@ -395,6 +540,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   initLogin();
   initFormulario();
   initVisor();
+  initModo();
+  initColoresEnvoltura();
 
   // Importante: no llamar a Supabase directamente dentro del callback; se difiere.
   Storage.onAuthChange((session) => setTimeout(() => applySession(session), 0));
@@ -403,9 +550,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     await applySession(await Storage.getSession());
     state.cards = await Storage.listCards();
     renderFeed();
-    if (!state.session || state.editor) {
-      setStatus(`Conectado a Supabase · ${state.cards.length} tarjeta(s)`);
-    }
   } catch (err) {
     setStatus(`No se pudo conectar con Supabase: ${err.message}`, true);
   }

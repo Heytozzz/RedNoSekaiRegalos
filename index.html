@@ -15,7 +15,11 @@
   <header class="topbar">
     <h1>RedNoSekai Regalos</h1>
     <div id="acciones">
-      <span id="usuario" hidden></span>
+      <label class="switch" id="sw-modo" hidden>
+        <input type="checkbox" id="sw-editor" role="switch" checked>
+        <span class="pista" aria-hidden="true"></span>
+        <span id="sw-texto">Modo editor</span>
+      </label>
       <button id="btn-nueva" type="button" hidden>+ Nueva tarjeta</button>
       <button id="btn-entrar" type="button">Entrar como editor</button>
       <button id="btn-salir" type="button" hidden>Salir</button>
@@ -69,6 +73,15 @@
         <input id="f-destinatario" type="text" maxlength="80" list="lista-destinatarios" required>
       </label>
       <datalist id="lista-destinatarios"></datalist>
+
+      <fieldset id="f-envoltura">
+        <legend>Envoltura de regalo</legend>
+        <label class="check">
+          <input id="f-envuelta" type="checkbox">
+          Ocultar bajo una envoltura (se revela al desenvolverla)
+        </label>
+        <div id="f-colores" role="radiogroup" aria-label="Color de la envoltura" hidden></div>
+      </fieldset>
 
       <p id="f-msg" role="status"></p>
       <menu>

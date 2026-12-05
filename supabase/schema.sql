@@ -47,6 +47,11 @@ create table if not exists public.cards (
 );
 -- Por si la tabla ya existía de una ejecución anterior sin esta columna:
 alter table public.cards add column if not exists created_by uuid default auth.uid();
+-- Envoltura de regalo (la tarjeta se muestra cerrada hasta que alguien la desenvuelve):
+alter table public.cards add column if not exists wrapped boolean not null default false;
+alter table public.cards add column if not exists wrap_color text;
+alter table public.cards drop constraint if exists cards_wrap_color_len;
+alter table public.cards add constraint cards_wrap_color_len check (wrap_color is null or char_length(wrap_color) <= 20);
 alter table public.cards enable row level security;
 
 create policy "cards_select_public" on public.cards

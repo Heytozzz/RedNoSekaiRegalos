@@ -35,17 +35,17 @@ const Storage = (() => {
     return data.map(withUrl);
   }
 
-  async function createCard({ title, description, recipient, imageBlob }) {
+  async function createCard({ title, description, recipient, imageBlob, wrapped = false, wrap_color = null }) {
     const image_path = imageBlob ? await uploadImage(imageBlob) : null;
     const { data, error } = await client
-      .from('cards').insert({ title, description, recipient, image_path })
+      .from('cards').insert({ title, description, recipient, image_path, wrapped, wrap_color })
       .select().single();
     if (error) { await removeImage(image_path); throw error; }
     return withUrl(data);
   }
 
-  async function updateCard(card, { title, description, recipient, imageBlob }) {
-    const fields = { title, description, recipient, updated_at: new Date().toISOString() };
+  async function updateCard(card, { title, description, recipient, imageBlob, wrapped = false, wrap_color = null }) {
+    const fields = { title, description, recipient, wrapped, wrap_color, updated_at: new Date().toISOString() };
     let newPath = null;
     if (imageBlob) { newPath = await uploadImage(imageBlob); fields.image_path = newPath; }
     const { data, error } = await client
