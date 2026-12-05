@@ -120,7 +120,7 @@ const MAX_ORIGINAL = 20 * 1024 * 1024; // 20 MB
 
 const aBlob = (canvas, tipo) => new Promise((res) => canvas.toBlob(res, tipo, CALIDAD));
 
-async function comprimirImagen(file, { maxLado = MAX_LADO, fallback = 'image/jpeg' } = {}) {
+async function comprimirImagen(file, { maxLado = MAX_LADO, fallback = 'image/jpeg', tipo = 'image/webp' } = {}) {
   if (!file.type.startsWith('image/')) throw new Error('El archivo no es una imagen.');
   if (file.size > MAX_ORIGINAL) throw new Error('La imagen pesa más de 20 MB.');
 
@@ -140,8 +140,8 @@ async function comprimirImagen(file, { maxLado = MAX_LADO, fallback = 'image/jpe
   canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
   bmp.close?.();
 
-  let blob = await aBlob(canvas, 'image/webp');
-  if (!blob || blob.type !== 'image/webp') blob = await aBlob(canvas, fallback); // navegadores sin WebP
+  let blob = await aBlob(canvas, tipo);
+  if (!blob || blob.type !== tipo) blob = await aBlob(canvas, fallback); // navegadores sin WebP
   if (!blob) throw new Error('No se pudo comprimir la imagen.');
   return { blob, w, h };
 }
@@ -169,7 +169,7 @@ const SLOTS = {
     input: '#f-patron', info: '#f-info-patron',
     blob: 'patronBlob', url: 'patronUrl',
     actual: (c) => c.patternUrl,
-    opts: { maxLado: 512, fallback: 'image/png' }, // 512 px bastan para el estampado; PNG para no perder la transparencia
+    opts: { maxLado: 512, tipo: 'image/png' }, // PNG sin pérdida: conserva la transparencia y no emborrona el pixel art
     cambio: () => { state.quitarPatron = false; actualizarPreviewPatron(); }
   }
 };
@@ -513,7 +513,10 @@ function cargarImagen(url) {
 }
 async function dibujarTesela(url, gap, rot) {
   const img = await cargarImagen(url);
-  const S = 256, rad = (rot * Math.PI) / 180;
+  const lado = Math.max(img.width, img.height);
+  const pixel = lado <= 256; // imagen pequeña = pixel art: se amplía por números enteros y sin suavizado
+  const S = pixel ? lado * Math.max(1, Math.round(256 / lado)) : 256;
+  const rad = (rot * Math.PI) / 180;
   const esc = S / Math.max(img.width, img.height);
   const w = img.width * esc, h = img.height * esc;
   const E = S * (Math.abs(Math.cos(rad)) + Math.abs(Math.sin(rad))); // lado de la caja que ocupa al girar
@@ -522,6 +525,7 @@ async function dibujarTesela(url, gap, rot) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = N;
   const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = !pixel;
   for (const k of [0.5, 1.5]) {
     ctx.save();
     ctx.translate(a * k, a * k);
@@ -531,7 +535,7 @@ async function dibujarTesela(url, gap, rot) {
   }
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
   if (!blob) throw new Error('No se pudo generar el estampado.');
-  return { url: URL.createObjectURL(blob), celda: (2 * a) / S }; // celda: en «tamaños de imagen»
+  return { url: URL.createObjectURL(blob), celda: (2 * a) / S, pixel }; // celda: en «tamaños de imagen»
 }
 function crearTesela(url, gap, rot, cache = true) {
   if (!cache) return dibujarTesela(url, gap, rot);
@@ -551,6 +555,7 @@ async function aplicarPatron(cont, { url, gap = 35, size = 28, rot = 0, op = 100
     cont.style.setProperty('--cel', `${(t.celda * size).toFixed(2)}cqw`);
     const m = MODOS_PATRON[modo] || MODOS_PATRON['soft-light'];
     cont.style.setProperty('--mez', m.mez);
+    cont.style.setProperty('--ren', t.pixel ? 'pixelated' : 'auto');
     cont.style.setProperty('--fil', m.fil);
     cont.style.setProperty('--op', String(op / 100));
     cont.classList.add('con-patron');

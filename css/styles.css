@@ -230,7 +230,7 @@ dialog[open]::backdrop { animation: fundir .3s ease-out; }
    Cada mitad lo alinea con la otra (-50cqw), así que es continuo por todo el papel. */
 .patron { display: none; position: absolute; inset: 0; z-index: 0; pointer-events: none;
   background: var(--pat) 0 0 / var(--cel) var(--cel) repeat;
-  mix-blend-mode: var(--mez, soft-light); filter: var(--fil, none); opacity: var(--op, 1); }
+  mix-blend-mode: var(--mez, soft-light); filter: var(--fil, none); opacity: var(--op, 1); image-rendering: var(--ren, auto); }
 .con-patron .patron { display: block; }
 .papel.der .patron { background-position: -50cqw 0; }
 /* Textura del papel por encima del estampado: rayas, sombra interior y un grano fino */
