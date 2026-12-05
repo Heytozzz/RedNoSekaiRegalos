@@ -225,7 +225,7 @@ async function eliminarTarjeta(card) {
 }
 
 // ---------- Feed (publicaciones estilo Instagram) ----------
-const fechaFmt = new Intl.DateTimeFormat('es', { dateStyle: 'long' });
+const fechaFmt = new Intl.DateTimeFormat('es', { dateStyle: 'medium' });
 
 // Todo el texto se inserta con textContent (nunca innerHTML) para evitar inyección de HTML.
 function el(tag, className, text) {
