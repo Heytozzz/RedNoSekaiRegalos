@@ -42,14 +42,14 @@ const Storage = (() => {
   };
 
   async function createCard({ title, description, recipient, imageBlob, revealBlob, patternBlob, wrapped = false, wrap_color = null,
-                              pattern_gap = 35, pattern_size = 28, pattern_rot = 0 }) {
+                              pattern_gap = 35, pattern_size = 28, pattern_rot = 0, pattern_op = 100, pattern_mode = 'soft-light' }) {
     const { lista, subir } = subidas();
     try {
       const image_path = await subir(imageBlob);
       const reveal_image_path = await subir(revealBlob);
       const pattern_path = wrapped ? await subir(patternBlob) : null;
       const { data, error } = await client.from('cards')
-        .insert({ title, description, recipient, image_path, reveal_image_path, pattern_path, pattern_gap, pattern_size, pattern_rot, wrapped, wrap_color })
+        .insert({ title, description, recipient, image_path, reveal_image_path, pattern_path, pattern_gap, pattern_size, pattern_rot, pattern_op, pattern_mode, wrapped, wrap_color })
         .select().single();
       if (error) throw error;
       return withUrl(data);
@@ -60,8 +60,8 @@ const Storage = (() => {
   }
 
   async function updateCard(card, { title, description, recipient, imageBlob, revealBlob, patternBlob, quitarPatron = false, wrapped = false, wrap_color = null,
-                                    pattern_gap = 35, pattern_size = 28, pattern_rot = 0 }) {
-    const fields = { title, description, recipient, wrapped, wrap_color, pattern_gap, pattern_size, pattern_rot, updated_at: new Date().toISOString() };
+                                    pattern_gap = 35, pattern_size = 28, pattern_rot = 0, pattern_op = 100, pattern_mode = 'soft-light' }) {
+    const fields = { title, description, recipient, wrapped, wrap_color, pattern_gap, pattern_size, pattern_rot, pattern_op, pattern_mode, updated_at: new Date().toISOString() };
     const { lista, subir } = subidas();
     const viejas = []; // imágenes reemplazadas: se borran solo si el guardado sale bien
     let data;

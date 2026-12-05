@@ -236,6 +236,8 @@ function abrirFormulario(card = null) {
   $('#f-pat-gap').value = card?.pattern_gap ?? 35;
   $('#f-pat-size').value = card?.pattern_size ?? 28;
   $('#f-pat-rot').value = card?.pattern_rot ?? 0;
+  $('#f-pat-op').value = card?.pattern_op ?? 100;
+  $('#f-pat-modo').value = card?.pattern_mode ?? 'soft-light';
   $('#f-msg').textContent = '';
   setEnvoltura(card ? !!card.wrapped : false, card?.wrap_color);
   $('#dlg-titulo').textContent = card ? 'Editar tarjeta' : 'Nueva tarjeta';
@@ -295,12 +297,16 @@ function initColoresEnvoltura() {
 // Controles del estampado: sliders, botón de quitar y vista previa en vivo.
 function initPatron() {
   construirPapel($('#f-pat-preview'));
+  $('#f-pat-modo').replaceChildren(...Object.entries(MODOS_PATRON).map(([k, m]) =>
+    Object.assign(document.createElement('option'), { value: k, textContent: m.nombre })));
+  $('#f-pat-modo').addEventListener('change', actualizarPreviewPatron);
   const salidas = () => {
     $('#o-gap').textContent = `${$('#f-pat-gap').value}%`;
     $('#o-size').textContent = `${$('#f-pat-size').value}%`;
     $('#o-rot').textContent = `${$('#f-pat-rot').value}°`;
+    $('#o-op').textContent = `${$('#f-pat-op').value}%`;
   };
-  for (const id of ['#f-pat-gap', '#f-pat-size', '#f-pat-rot']) {
+  for (const id of ['#f-pat-gap', '#f-pat-size', '#f-pat-rot', '#f-pat-op']) {
     $(id).addEventListener('input', () => { salidas(); actualizarPreviewPatron(); });
   }
   $('#f-pat-quitar').addEventListener('click', () => {
@@ -353,7 +359,9 @@ function initFormulario() {
       quitarPatron: state.quitarPatron,
       pattern_gap: Number($('#f-pat-gap').value),
       pattern_size: Number($('#f-pat-size').value),
-      pattern_rot: Number($('#f-pat-rot').value)
+      pattern_rot: Number($('#f-pat-rot').value),
+      pattern_op: Number($('#f-pat-op').value),
+      pattern_mode: $('#f-pat-modo').value
     };
 
     btn.disabled = true;
@@ -480,6 +488,17 @@ function construirPapel(cont) {
   cont.append(mitad('izq'), mitad('der'), mono);
 }
 
+// Estilos de mezcla del estampado (mez = mix-blend-mode, fil = filter CSS).
+const MODOS_PATRON = {
+  'soft-light': { nombre: 'Luz suave', mez: 'soft-light', fil: 'none' },
+  multiply:     { nombre: 'Multiplicar', mez: 'multiply', fil: 'none' },
+  overlay:      { nombre: 'Superponer', mez: 'overlay', fil: 'none' },
+  tono:         { nombre: 'Tono sobre tono', mez: 'overlay', fil: 'grayscale(1) contrast(1.2)' },
+  crema:        { nombre: 'Tinta crema', mez: 'screen', fil: 'grayscale(1) invert(1)' },
+  dorado:       { nombre: 'Tinta dorada', mez: 'screen', fil: 'grayscale(1) invert(1) sepia(1) saturate(2.6)' },
+  normal:       { nombre: 'Normal', mez: 'normal', fil: 'none' }
+};
+
 // Tesela del estampado: una celda cuadrada con 2 imágenes en diagonal (como un tablero de ajedrez).
 // «gap» es la separación entre imágenes vecinas, en % del tamaño de la imagen; «rot», grados.
 const teselas = new Map();
@@ -522,7 +541,7 @@ function crearTesela(url, gap, rot, cache = true) {
 }
 
 // size: tamaño de cada imagen en % del ancho de la tarjeta. Devuelve la tesela usada (o null).
-async function aplicarPatron(cont, { url, gap = 35, size = 28, rot = 0, cache = true }, vigente = () => true) {
+async function aplicarPatron(cont, { url, gap = 35, size = 28, rot = 0, op = 100, modo = 'soft-light', cache = true }, vigente = () => true) {
   cont.classList.remove('con-patron');
   if (!url) return null;
   try {
@@ -530,6 +549,10 @@ async function aplicarPatron(cont, { url, gap = 35, size = 28, rot = 0, cache = 
     if (!vigente()) return t;
     cont.style.setProperty('--pat', `url(${t.url})`);
     cont.style.setProperty('--cel', `${(t.celda * size).toFixed(2)}cqw`);
+    const m = MODOS_PATRON[modo] || MODOS_PATRON['soft-light'];
+    cont.style.setProperty('--mez', m.mez);
+    cont.style.setProperty('--fil', m.fil);
+    cont.style.setProperty('--op', String(op / 100));
     cont.classList.add('con-patron');
     return t;
   } catch { return null; /* sin estampado: el papel se ve liso */ }
@@ -549,7 +572,8 @@ async function actualizarPreviewPatron() {
   const mi = ++seqPrev;
   const t = await aplicarPatron(cont, {
     url, cache: false,
-    gap: Number($('#f-pat-gap').value), size: Number($('#f-pat-size').value), rot: Number($('#f-pat-rot').value)
+    gap: Number($('#f-pat-gap').value), size: Number($('#f-pat-size').value), rot: Number($('#f-pat-rot').value),
+    op: Number($('#f-pat-op').value), modo: $('#f-pat-modo').value
   }, () => mi === seqPrev);
   if (t && t !== teselaPrev) { // las teselas de la vista previa no se guardan en caché: se liberan
     const vieja = teselaPrev;
@@ -573,7 +597,7 @@ function crearPostEnvuelto(card) {
   papel.style.setProperty('--lazo', e.lazo);
   papel.style.setProperty('--lazo-osc', e.lazoOsc);
   construirPapel(papel);
-  aplicarPatron(papel, { url: card.patternUrl, gap: card.pattern_gap, size: card.pattern_size, rot: card.pattern_rot });
+  aplicarPatron(papel, { url: card.patternUrl, gap: card.pattern_gap, size: card.pattern_size, rot: card.pattern_rot, op: card.pattern_op, modo: card.pattern_mode });
   post.append(papel);
 
   papel.addEventListener('click', () => desenvolver(card, post));

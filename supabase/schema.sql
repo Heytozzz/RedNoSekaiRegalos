@@ -63,6 +63,10 @@ alter table public.cards drop constraint if exists cards_pattern_ranges;
 alter table public.cards add constraint cards_pattern_ranges check (
   pattern_gap between 0 and 100 and pattern_size between 10 and 60 and pattern_rot between -180 and 180
 );
+alter table public.cards add column if not exists pattern_op   smallint not null default 100;
+alter table public.cards add column if not exists pattern_mode text not null default 'soft-light';
+alter table public.cards drop constraint if exists cards_pattern_style;
+alter table public.cards add constraint cards_pattern_style check (pattern_op between 0 and 100 and char_length(pattern_mode) <= 20);
 alter table public.cards enable row level security;
 
 create policy "cards_select_public" on public.cards
