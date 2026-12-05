@@ -103,18 +103,22 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
 .post {
   display: flex; flex-direction: column;
   background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 14px; overflow: hidden;
-  transition: border-color .2s;
+  transition: border-color .2s, box-shadow .2s;
 }
-.post:hover { border-color: rgba(217, 179, 106, .55); }
+.post:hover { border-color: rgba(217, 179, 106, .55); box-shadow: 0 0 26px rgba(217, 179, 106, .16); }
 .post-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
 .post-avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--dorado); color: var(--fondo); display: grid; place-items: center; font-weight: 700; flex: none; }
 .post-quien { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .post-para { overflow-wrap: anywhere; line-height: 1.25; }
 .post-fecha { color: var(--texto-suave); font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .post-img { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; background: var(--imagen-fondo); }
-.post-cuerpo { padding: 12px 14px 16px; flex: 1; }
+.post-cuerpo { padding: 12px 14px 16px; flex: 1; display: flex; flex-direction: column; gap: 8px; }
 .post-titulo { font-family: var(--fuente-titulos); font-size: 1.1rem; font-weight: 700; color: var(--dorado); overflow-wrap: anywhere; }
-.post-desc { margin: 6px 0 0; color: var(--texto); white-space: pre-wrap; overflow-wrap: anywhere; }
+.post-desc { margin: 0; color: var(--texto); white-space: pre-wrap; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.btn-abrir { margin-top: auto; align-self: flex-start; }
+.post-img { cursor: pointer; }
+.post { scroll-margin-top: 90px; scroll-margin-bottom: 20px; }
 
 /* --- T6: acciones de editor y filtro --- */
 #filtros { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 14px; }
@@ -126,3 +130,64 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
 .post-acciones button { font-size: .8rem; padding: 3px 8px; }
 .btn-eliminar { color: var(--error); border-color: rgba(255, 154, 154, .6); }
 .btn-eliminar:hover { background: rgba(255, 154, 154, .12); color: var(--error); border-color: var(--error); }
+
+/* ===== T9: efectos mágicos ===== */
+@keyframes titilar { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+
+/* Estrellas fijas al fondo (las reparte js/efectos.js) */
+.estrellas { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.estrellas i { position: absolute; top: 0; left: 0; width: 2px; height: 2px; border-radius: 50%; animation: titilar 3.4s ease-in-out infinite; }
+.estrellas i:nth-child(2) { animation-duration: 5.1s; animation-delay: -2s; }
+
+/* Nieve y destellos (canvas), por encima del contenido pero sin bloquear clics */
+.efecto-nieve { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+
+/* Luces nocturnas bajo la barra superior */
+.topbar::before, .topbar::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 10px; pointer-events: none; background-repeat: repeat-x; background-size: 34px 10px; }
+.topbar::before { background-image: radial-gradient(circle, var(--dorado) 0 2px, transparent 3px); animation: titilar 2.6s ease-in-out infinite; }
+.topbar::after { background-image: radial-gradient(circle, #d4506a 0 2px, transparent 3px); background-position: 17px 3px; animation: titilar 3.3s ease-in-out infinite -1.2s; }
+
+/* Entrada de tarjetas: solo las que aún no se habían visto */
+@keyframes aparecer { from { opacity: 0; transform: translateY(18px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes regalo-nuevo {
+  0%   { opacity: 0; transform: scale(.6) rotate(-3deg); box-shadow: 0 0 0 0 rgba(232, 200, 131, .9); }
+  60%  { opacity: 1; transform: scale(1.04) rotate(.6deg); box-shadow: 0 0 36px 8px rgba(232, 200, 131, .55); }
+  100% { opacity: 1; transform: none; box-shadow: 0 0 0 0 rgba(232, 200, 131, 0); }
+}
+.post.entra { animation: aparecer .6s ease-out both; animation-delay: calc(var(--i, 0) * 70ms); }
+.post.nuevo { animation: regalo-nuevo .9s cubic-bezier(.2, .8, .2, 1) both; }
+
+/* Aparición de los diálogos */
+@keyframes abrir-dialogo { from { opacity: 0; transform: translateY(14px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes fundir { from { opacity: 0; } to { opacity: 1; } }
+dialog[open] { animation: abrir-dialogo .3s ease-out; }
+dialog[open]::backdrop { animation: fundir .3s ease-out; }
+
+/* Visor de regalo */
+@keyframes desenvolver {
+  from { opacity: 0; transform: scale(.82); box-shadow: 0 0 70px 24px rgba(232, 200, 131, .6); }
+  to   { opacity: 1; transform: none; box-shadow: 0 0 0 0 rgba(232, 200, 131, 0); }
+}
+#dlg-ver { max-width: 640px; padding: 0; overflow: visible; }
+#dlg-ver[open] { animation: desenvolver .65s cubic-bezier(.2, .8, .2, 1); }
+#ver-contenido { max-height: 88vh; max-height: 88dvh; overflow: auto; border-radius: 13px; }
+.ver-img { display: block; width: 100%; max-height: 60vh; object-fit: contain; background: var(--imagen-fondo); }
+.ver-cuerpo { padding: 16px 20px 22px; }
+.ver-para { margin: 0 0 4px; color: var(--texto-suave); font-size: .8rem; }
+.ver-titulo { margin: 0 0 8px; font-size: 1.45rem; color: var(--dorado); overflow-wrap: anywhere; }
+.ver-desc { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+#ver-cerrar { position: absolute; top: 10px; right: 10px; z-index: 2; width: 34px; height: 34px; padding: 0; border-radius: 50%; background: rgba(20, 7, 12, .85); font-size: 1.3rem; line-height: 1; }
+.chispa { position: absolute; width: 16px; height: 16px; background: var(--dorado-claro); pointer-events: none; opacity: 0;
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%); animation: chispa 2.6s ease-out infinite; }
+.chispa.c1 { top: -10px; left: -10px; }
+.chispa.c2 { top: 14%; right: -12px; width: 12px; height: 12px; animation-delay: .5s; }
+.chispa.c3 { bottom: 16%; left: -12px; width: 12px; height: 12px; animation-delay: 1.1s; }
+.chispa.c4 { bottom: -10px; right: -8px; animation-delay: .3s; }
+@keyframes chispa { 0% { opacity: 0; transform: scale(0) rotate(0); } 30% { opacity: 1; transform: scale(1.3) rotate(45deg); } 60%, 100% { opacity: 0; transform: scale(.4) rotate(120deg); } }
+
+/* Quien prefiere menos movimiento: todo queda quieto (y js/efectos.js no arranca la nieve) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .estrellas i, .topbar::before, .topbar::after { opacity: .7; }
+  .chispa { display: none; }
+}

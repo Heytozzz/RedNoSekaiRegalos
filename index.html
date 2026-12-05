@@ -78,9 +78,20 @@
     </form>
   </dialog>
 
+  <!-- Visor de regalo (al abrir una tarjeta) -->
+  <dialog id="dlg-ver" aria-labelledby="ver-titulo">
+    <button type="button" id="ver-cerrar" aria-label="Cerrar">&times;</button>
+    <div id="ver-contenido"></div>
+    <span class="chispa c1" aria-hidden="true"></span>
+    <span class="chispa c2" aria-hidden="true"></span>
+    <span class="chispa c3" aria-hidden="true"></span>
+    <span class="chispa c4" aria-hidden="true"></span>
+  </dialog>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="js/config.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/efectos.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

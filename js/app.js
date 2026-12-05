@@ -3,8 +3,12 @@ const $ = (sel) => document.querySelector(sel);
 const state = {
   session: null, editor: false,
   cards: [], filtro: null,
-  editing: null, imagenBlob: null, previewUrl: null
+  editing: null, imagenBlob: null, previewUrl: null,
+  nuevaId: null // id de la tarjeta recién creada (para su animación)
 };
+
+// Ids que ya se animaron: así la entrada no se repite al filtrar ni al volver a pintar el feed.
+const animados = new Set();
 
 function setStatus(msg, isError = false) {
   const el = $('#estado');
@@ -196,12 +200,16 @@ function initFormulario() {
         if (avisoImagen) setStatus(`Tarjeta actualizada, pero la imagen anterior no se pudo borrar del almacenamiento (${avisoImagen}).`, true);
         else setStatus(`Tarjeta actualizada · ${state.cards.length} tarjeta(s)`);
       } else {
-        state.cards.unshift(await Storage.createCard(datos));
+        const nueva = await Storage.createCard(datos);
+        state.cards.unshift(nueva);
+        state.filtro = null; // así la tarjeta nueva se ve aunque hubiera un filtro activo
+        state.nuevaId = nueva.id;
         setStatus(`Tarjeta guardada · ${state.cards.length} tarjeta(s)`);
       }
       limpiarImagen();
       dlg.close();
       renderFeed();
+      if (state.nuevaId) { celebrarNueva(state.nuevaId); state.nuevaId = null; }
     } catch (err) {
       msg.textContent = `No se pudo guardar: ${err.message}`;
     } finally {
@@ -271,12 +279,14 @@ function crearPost(card) {
     img.src = card.imageUrl;
     img.alt = card.title;
     img.loading = 'lazy';
+    img.addEventListener('click', () => abrirVisor(card)); // comodidad con ratón; el botón cubre teclado
     post.append(img);
   }
 
   const cuerpo = el('div', 'post-cuerpo');
   cuerpo.append(el('strong', 'post-titulo', card.title));
   if (card.description) cuerpo.append(el('p', 'post-desc', card.description));
+  cuerpo.append(boton('Abrir regalo', 'btn-abrir', () => abrirVisor(card)));
   post.append(cuerpo);
   return post;
 }
@@ -309,7 +319,66 @@ function renderFeed() {
     ? 'Aún no hay regalos. ¡Crea la primera tarjeta!'
     : 'Aún no hay regalos por aquí.';
   vacio.hidden = visibles.length > 0;
-  feed.replaceChildren(vacio, ...visibles.map(crearPost));
+  // Solo las tarjetas que nunca se han animado reciben animación de entrada.
+  let orden = 0;
+  const posts = visibles.map((c) => {
+    const post = crearPost(c);
+    if (!animados.has(c.id)) {
+      post.classList.add(c.id === state.nuevaId ? 'nuevo' : 'entra');
+      post.style.setProperty('--i', String(Math.min(orden++, 8)));
+      post.addEventListener('animationend', () => post.classList.remove('entra', 'nuevo'), { once: true });
+    }
+    return post;
+  });
+  state.cards.forEach((c) => animados.add(c.id));
+  feed.replaceChildren(vacio, ...posts);
+}
+
+// Tarjeta recién creada: se lleva a la vista y estalla en destellos.
+const sinMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function celebrarNueva(id) {
+  const post = document.querySelector(`.post[data-id="${CSS.escape(id)}"]`);
+  if (!post) return;
+  post.scrollIntoView({ block: 'nearest', behavior: sinMovimiento() ? 'auto' : 'smooth' });
+  setTimeout(() => {
+    const r = post.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > window.innerHeight) return;
+    window.Efectos?.destellos(r.left + r.width / 2, r.top + Math.min(r.height, window.innerHeight) / 3, 30);
+    window.Efectos?.destellos(r.left + 12, r.top + 12, 10);
+    window.Efectos?.destellos(r.right - 12, r.top + 12, 10);
+  }, 350);
+}
+
+// ---------- Visor: abrir una tarjeta ----------
+function abrirVisor(card) {
+  const dlg = $('#dlg-ver');
+  const hijos = [];
+  if (card.imageUrl) {
+    const img = el('img', 'ver-img');
+    img.src = card.imageUrl;
+    img.alt = card.title;
+    hijos.push(img);
+  }
+  const titulo = el('h2', 'ver-titulo', card.title);
+  titulo.id = 'ver-titulo';
+  const cuerpo = el('div', 'ver-cuerpo');
+  cuerpo.append(
+    el('p', 'ver-para', `Para ${card.recipient} · ${fechaFmt.format(new Date(card.created_at))}`),
+    titulo
+  );
+  if (card.description) cuerpo.append(el('p', 'ver-desc', card.description));
+  hijos.push(cuerpo);
+  $('#ver-contenido').replaceChildren(...hijos);
+  dlg.showModal();
+  $('#ver-contenido').scrollTop = 0;
+}
+
+function initVisor() {
+  const dlg = $('#dlg-ver');
+  $('#ver-cerrar').addEventListener('click', () => dlg.close());
+  // Clic en el fondo oscuro (el diálogo no tiene padding, así que el objetivo es el propio diálogo)
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
 }
 
 // ---------- Arranque ----------
@@ -325,6 +394,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   initLogin();
   initFormulario();
+  initVisor();
 
   // Importante: no llamar a Supabase directamente dentro del callback; se difiere.
   Storage.onAuthChange((session) => setTimeout(() => applySession(session), 0));
