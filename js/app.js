@@ -29,6 +29,7 @@ const state = {
   modoEditor: leerLS(LS_MODO) !== '0', // el switch "Modo editor / Solo ver" (solo lo usan los editores)
   cards: [], filtro: null,
   editing: null, imagenBlob: null, previewUrl: null,
+  sorpresaBlob: null, sorpresaUrl: null, // segunda imagen (la que se ve al abrir el regalo)
   nuevaId: null // id de la tarjeta recién creada (para su animación)
 };
 
@@ -42,6 +43,10 @@ const guardarReveladas = () => { if (!state.editor) escribirLS(LS_REVELADAS, JSO
 
 // Hay controles de edición solo si la cuenta es de editor Y el switch está en "Modo editor".
 const editando = () => state.editor && state.modoEditor;
+
+// Una tarjeta sigue "envuelta" para quien la ve si tiene envoltura, no está en modo editor
+// y este navegador aún no la desenvolvió.
+const esEnvuelta = (card) => card.wrapped && !editando() && !reveladas.has(card.id);
 
 function setStatus(msg, isError = false) {
   const el = $('#estado');
@@ -143,19 +148,64 @@ async function comprimirImagen(file) {
 const kb = (bytes) => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 // ---------- Formulario de tarjeta (crear y editar) ----------
-function limpiarImagen() {
-  if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
-  state.previewUrl = null;
-  state.imagenBlob = null;
-  $('#f-preview').hidden = true;
-  $('#f-preview').removeAttribute('src');
-  $('#f-info').textContent = '';
+// El formulario tiene dos imágenes: la de portada (la que se ve en la tarjeta) y la sorpresa
+// (la que aparece al abrir el regalo). Cada "ranura" dice qué campos del estado y del HTML usa.
+const SLOTS = {
+  portada: {
+    input: '#f-imagen', preview: '#f-preview', info: '#f-info',
+    blob: 'imagenBlob', url: 'previewUrl',
+    actual: (c) => c.imageUrl,
+    aviso: 'Imagen actual. Elige otra solo si quieres cambiarla.'
+  },
+  sorpresa: {
+    input: '#f-sorpresa', preview: '#f-preview-sorpresa', info: '#f-info-sorpresa',
+    blob: 'sorpresaBlob', url: 'sorpresaUrl',
+    actual: (c) => c.revealUrl,
+    aviso: 'Imagen sorpresa actual. Elige otra solo si quieres cambiarla.',
+    avisoVacio: 'Esta tarjeta aún no tiene imagen sorpresa: al abrirla se verá la imagen de portada.'
+  }
+};
+
+function limpiarImagen(s) {
+  if (state[s.url]) URL.revokeObjectURL(state[s.url]);
+  state[s.url] = null;
+  state[s.blob] = null;
+  $(s.preview).hidden = true;
+  $(s.preview).removeAttribute('src');
+  $(s.info).textContent = '';
 }
 
-function mostrarImagenActual(card) {
-  if (!card.imageUrl) return;
-  $('#f-preview').src = card.imageUrl;
-  $('#f-preview').hidden = false;
+// Devuelve true si la tarjeta tenía imagen para esta ranura.
+function mostrarImagenActual(s, card) {
+  const url = card && s.actual(card);
+  if (!url) return false;
+  $(s.preview).src = url;
+  $(s.preview).hidden = false;
+  return true;
+}
+
+function initSlotImagen(s) {
+  $(s.input).addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    limpiarImagen(s);
+    if (!file) {
+      if (state.editing) mostrarImagenActual(s, state.editing);
+      return;
+    }
+    $(s.info).textContent = 'Procesando imagen…';
+    try {
+      const { blob, w, h } = await comprimirImagen(file);
+      state[s.blob] = blob;
+      state[s.url] = URL.createObjectURL(blob);
+      $(s.preview).src = state[s.url];
+      $(s.preview).hidden = false;
+      $(s.info).textContent = `Imagen lista: ${w}×${h}, ${kb(blob.size)} (original ${kb(file.size)})`;
+    } catch (err) {
+      e.target.value = '';
+      $(s.info).textContent = err.message;
+      if (state.editing) mostrarImagenActual(s, state.editing);
+    }
+  });
 }
 
 // card = null → crear; card = tarjeta → editar
@@ -163,18 +213,23 @@ function abrirFormulario(card = null) {
   if (!editando()) return;
   state.editing = card;
   $('#form-tarjeta').reset();
-  limpiarImagen();
+  limpiarImagen(SLOTS.portada);
+  limpiarImagen(SLOTS.sorpresa);
   $('#f-msg').textContent = '';
   setEnvoltura(card ? !!card.wrapped : false, card?.wrap_color);
   $('#dlg-titulo').textContent = card ? 'Editar tarjeta' : 'Nueva tarjeta';
-  $('#f-imagen').required = !card; // al editar, la imagen es opcional
+  $('#f-imagen').required = !card; // al editar, las imágenes son opcionales
+  $('#f-sorpresa').required = !card;
 
   if (card) {
     $('#f-titulo').value = card.title;
     $('#f-descripcion').value = card.description || '';
     $('#f-destinatario').value = card.recipient;
-    mostrarImagenActual(card);
-    $('#f-info').textContent = 'Imagen actual. Elige otra solo si quieres cambiarla.';
+    mostrarImagenActual(SLOTS.portada, card);
+    $(SLOTS.portada.info).textContent = SLOTS.portada.aviso;
+    $(SLOTS.sorpresa.info).textContent = mostrarImagenActual(SLOTS.sorpresa, card)
+      ? SLOTS.sorpresa.aviso
+      : SLOTS.sorpresa.avisoVacio;
   }
 
   const destinatarios = [...new Set(state.cards.map((c) => c.recipient))].sort();
@@ -215,27 +270,8 @@ function initFormulario() {
   $('#btn-cancelar').addEventListener('click', () => dlg.close());
   dlg.addEventListener('close', () => { state.editing = null; });
 
-  $('#f-imagen').addEventListener('change', async (e) => {
-    const file = e.target.files[0];
-    limpiarImagen();
-    if (!file) {
-      if (state.editing) mostrarImagenActual(state.editing);
-      return;
-    }
-    $('#f-info').textContent = 'Procesando imagen…';
-    try {
-      const { blob, w, h } = await comprimirImagen(file);
-      state.imagenBlob = blob;
-      state.previewUrl = URL.createObjectURL(blob);
-      $('#f-preview').src = state.previewUrl;
-      $('#f-preview').hidden = false;
-      $('#f-info').textContent = `Imagen lista: ${w}×${h}, ${kb(blob.size)} (original ${kb(file.size)})`;
-    } catch (err) {
-      e.target.value = '';
-      $('#f-info').textContent = err.message;
-      if (state.editing) mostrarImagenActual(state.editing);
-    }
-  });
+  initSlotImagen(SLOTS.portada);
+  initSlotImagen(SLOTS.sorpresa);
 
   $('#form-tarjeta').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -244,7 +280,8 @@ function initFormulario() {
     const tarjetaEditada = state.editing;
 
     if (!editando()) { msg.textContent = 'No tienes permiso de editor.'; return; }
-    if (!tarjetaEditada && !state.imagenBlob) { msg.textContent = 'Elige una imagen válida.'; return; }
+    if (!tarjetaEditada && !state.imagenBlob) { msg.textContent = 'Elige una imagen de portada válida.'; return; }
+    if (!tarjetaEditada && !state.sorpresaBlob) { msg.textContent = 'Elige una imagen sorpresa válida.'; return; }
 
     const title = $('#f-titulo').value.trim();
     const recipient = $('#f-destinatario').value.trim();
@@ -254,7 +291,8 @@ function initFormulario() {
       title,
       description: $('#f-descripcion').value.trim(),
       recipient,
-      imageBlob: state.imagenBlob, // null al editar sin cambiar la imagen
+      imageBlob: state.imagenBlob,     // null al editar sin cambiar la imagen
+      revealBlob: state.sorpresaBlob,  // idem para la imagen sorpresa
       wrapped: $('#f-envuelta').checked,
       wrap_color: $('#f-envuelta').checked
         ? (document.querySelector('input[name="f-color"]:checked')?.value || ENVOLTURA_DEFECTO)
@@ -277,7 +315,8 @@ function initFormulario() {
         state.nuevaId = nueva.id;
         setStatus(`Tarjeta guardada · ${state.cards.length} tarjeta(s)`);
       }
-      limpiarImagen();
+      limpiarImagen(SLOTS.portada);
+      limpiarImagen(SLOTS.sorpresa);
       dlg.close();
       renderFeed();
       if (state.nuevaId) { celebrarNueva(state.nuevaId); state.nuevaId = null; }
@@ -345,7 +384,7 @@ function crearCabecera(card, conAcciones) {
 }
 
 function crearPost(card) {
-  if (card.wrapped && !editando() && !reveladas.has(card.id)) return crearPostEnvuelto(card);
+  if (esEnvuelta(card)) return crearPostEnvuelto(card);
 
   const post = el('article', 'post');
   post.dataset.id = card.id;
@@ -368,78 +407,72 @@ function crearPost(card) {
   return post;
 }
 
-// Tarjeta envuelta: NO se pone en la página ni la imagen ni el título ni la descripción
-// hasta que se desenvuelve (solo el destinatario, para que el filtro siga funcionando).
+// Tarjeta envuelta: el papel cubre TODA la tarjeta (cabecera, imagen, título y descripción).
+// No se pone en la página ni el destinatario ni nada del contenido hasta que se desenvuelve.
 function crearPostEnvuelto(card) {
   const post = el('article', 'post post-envuelto');
   post.dataset.id = card.id;
-  post.append(crearCabecera(card, false));
 
   const e = envoltura(card.wrap_color);
-  const media = el('div', 'post-media');
   const papel = el('button', 'envoltura');
   papel.type = 'button';
-  papel.setAttribute('aria-label', `Desenvolver el regalo para ${card.recipient}`);
+  papel.setAttribute('aria-label', 'Desenvolver el regalo');
   papel.style.setProperty('--env', e.papel);
   papel.style.setProperty('--lazo', e.lazo);
   papel.style.setProperty('--lazo-osc', e.lazoOsc);
   const mono = el('span', 'mono');
   mono.append(el('i'), el('i'), el('b'));
   papel.append(el('span', 'papel izq'), el('span', 'papel der'), mono);
-  media.append(papel);
-  post.append(media);
+  post.append(papel);
 
-  const cuerpo = el('div', 'post-cuerpo');
-  cuerpo.append(
-    el('strong', 'post-titulo', 'Un regalo sorpresa'),
-    el('p', 'post-desc', 'Desenvuélvelo para descubrir qué es.'),
-    boton('Desenvolver', 'btn-abrir', () => desenvolver(card, post))
-  );
-  post.append(cuerpo);
   papel.addEventListener('click', () => desenvolver(card, post));
   return post;
 }
 
-// Animación: el moño sale volando, el papel se abre por la mitad y debajo aparece el regalo.
+// Animación: el moño sale volando, el papel se abre por la mitad y debajo aparece la tarjeta entera.
 function desenvolver(card, post) {
   if (post.dataset.abriendo) return;
   post.dataset.abriendo = '1';
-  const media = post.querySelector('.post-media');
   const papel = post.querySelector('.envoltura');
-  post.querySelector('.btn-abrir').disabled = true;
 
   reveladas.add(card.id);
   guardarReveladas();
 
+  const debajo = crearPost(card); // ya revelada: se pinta normal
   let hecho = false;
   const terminar = () => {
     if (hecho) return;
     hecho = true;
-    const real = crearPost(card); // ya revelada: se pinta normal
-    real.classList.add('revelado');
-    post.replaceWith(real); // si el feed se repintó mientras tanto, esto no hace nada
-    real.querySelector('.btn-abrir')?.focus({ preventScroll: true });
+    debajo.classList.remove('bajo-papel');
+    post.replaceWith(debajo); // si el feed se repintó mientras tanto, esto no hace nada
+    renderFiltros();          // el destinatario ya es público: puede aparecer su filtro
+    debajo.querySelector('.btn-abrir')?.focus({ preventScroll: true });
   };
   if (sinMovimiento()) { terminar(); return; }
 
-  // El contenido real se coloca debajo del papel, que se abre encima.
-  if (card.imageUrl) {
-    const img = el('img', 'post-img');
-    img.src = card.imageUrl;
-    img.alt = '';
-    media.prepend(img);
-  }
-  media.classList.add('desenvolviendo');
-  const r = media.getBoundingClientRect();
-  setTimeout(() => window.Efectos?.destellos(r.left + r.width / 2, r.top + r.height / 2, 34), 320);
-  papel.querySelector('.papel.der').addEventListener('animationend', terminar, { once: true });
-  setTimeout(terminar, 1800); // por si el navegador no llega a emitir animationend
+  // La tarjeta real se coloca debajo del papel, que se abre encima.
+  debajo.classList.add('bajo-papel');
+  post.prepend(debajo);
+  const img = debajo.querySelector('.post-img');
+  if (img) img.loading = 'eager';
+  const cargada = img
+    ? Promise.race([img.decode().catch(() => {}), new Promise((r) => setTimeout(r, 900))])
+    : Promise.resolve();
+
+  cargada.then(() => {
+    post.classList.add('desenvolviendo');
+    const r = post.getBoundingClientRect();
+    setTimeout(() => window.Efectos?.destellos(r.left + r.width / 2, r.top + r.height / 2, 34), 320);
+    papel.querySelector('.papel.der').addEventListener('animationend', terminar, { once: true });
+    setTimeout(terminar, 1800); // por si el navegador no llega a emitir animationend
+  });
 }
 
 // Chips para filtrar por destinatario (solo si hay 2 o más).
 function renderFiltros() {
   const cont = $('#filtros');
-  const destinatarios = [...new Set(state.cards.map((c) => c.recipient))]
+  // Las tarjetas aún envueltas no aportan chips: así no se delata para quién son.
+  const destinatarios = [...new Set(state.cards.filter((c) => !esEnvuelta(c)).map((c) => c.recipient))]
     .sort((a, b) => a.localeCompare(b, 'es'));
   if (state.filtro && !destinatarios.includes(state.filtro)) state.filtro = null;
 
@@ -456,8 +489,9 @@ function renderFeed() {
   renderFiltros();
   const feed = $('#feed');
   const vacio = $('#feed-vacio');
+  // Con un filtro activo las tarjetas envueltas se ocultan (filtrar por destinatario las delataría).
   const visibles = state.filtro
-    ? state.cards.filter((c) => c.recipient === state.filtro)
+    ? state.cards.filter((c) => !esEnvuelta(c) && c.recipient === state.filtro)
     : state.cards;
 
   vacio.textContent = editando()
@@ -499,9 +533,11 @@ function celebrarNueva(id) {
 function abrirVisor(card) {
   const dlg = $('#dlg-ver');
   const hijos = [];
-  if (card.imageUrl) {
+  // Si la tarjeta tiene imagen sorpresa se muestra esa; las tarjetas antiguas usan la de portada.
+  const srcVisor = card.revealUrl || card.imageUrl;
+  if (srcVisor) {
     const img = el('img', 'ver-img');
-    img.src = card.imageUrl;
+    img.src = srcVisor;
     img.alt = card.title;
     hijos.push(img);
   }

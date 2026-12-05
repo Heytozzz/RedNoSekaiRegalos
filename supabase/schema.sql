@@ -52,6 +52,8 @@ alter table public.cards add column if not exists wrapped boolean not null defau
 alter table public.cards add column if not exists wrap_color text;
 alter table public.cards drop constraint if exists cards_wrap_color_len;
 alter table public.cards add constraint cards_wrap_color_len check (wrap_color is null or char_length(wrap_color) <= 20);
+-- Imagen sorpresa: la que se muestra al abrir el regalo (si es null se usa image_path):
+alter table public.cards add column if not exists reveal_image_path text;
 alter table public.cards enable row level security;
 
 create policy "cards_select_public" on public.cards

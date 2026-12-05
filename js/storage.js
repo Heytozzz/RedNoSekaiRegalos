@@ -5,7 +5,7 @@ const Storage = (() => {
   const bucket = () => client.storage.from(cfg.BUCKET);
 
   const imageUrl = (path) => (path ? bucket().getPublicUrl(path).data.publicUrl : null);
-  const withUrl = (row) => ({ ...row, imageUrl: imageUrl(row.image_path) });
+  const withUrl = (row) => ({ ...row, imageUrl: imageUrl(row.image_path), revealUrl: imageUrl(row.reveal_image_path) });
 
   async function uploadImage(blob) {
     const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
@@ -35,26 +35,40 @@ const Storage = (() => {
     return data.map(withUrl);
   }
 
-  async function createCard({ title, description, recipient, imageBlob, wrapped = false, wrap_color = null }) {
+  async function createCard({ title, description, recipient, imageBlob, revealBlob, wrapped = false, wrap_color = null }) {
     const image_path = imageBlob ? await uploadImage(imageBlob) : null;
+    let reveal_image_path = null;
+    try {
+      reveal_image_path = revealBlob ? await uploadImage(revealBlob) : null;
+    } catch (err) { await removeImage(image_path); throw err; }
     const { data, error } = await client
-      .from('cards').insert({ title, description, recipient, image_path, wrapped, wrap_color })
+      .from('cards').insert({ title, description, recipient, image_path, reveal_image_path, wrapped, wrap_color })
       .select().single();
-    if (error) { await removeImage(image_path); throw error; }
+    if (error) { await removeImage(image_path); await removeImage(reveal_image_path); throw error; }
     return withUrl(data);
   }
 
-  async function updateCard(card, { title, description, recipient, imageBlob, wrapped = false, wrap_color = null }) {
+  async function updateCard(card, { title, description, recipient, imageBlob, revealBlob, wrapped = false, wrap_color = null }) {
     const fields = { title, description, recipient, wrapped, wrap_color, updated_at: new Date().toISOString() };
     let newPath = null;
+    let newRevealPath = null;
     if (imageBlob) { newPath = await uploadImage(imageBlob); fields.image_path = newPath; }
+    if (revealBlob) {
+      try { newRevealPath = await uploadImage(revealBlob); }
+      catch (err) { await removeImage(newPath); throw err; }
+      fields.reveal_image_path = newRevealPath;
+    }
     const { data, error } = await client
       .from('cards').update(fields).eq('id', card.id).select().single();
-    if (error) { await removeImage(newPath); throw error; }
+    if (error) { await removeImage(newPath); await removeImage(newRevealPath); throw error; }
     let avisoImagen = null;
     if (newPath) {
       const r = await removeImage(card.image_path);
       if (!r.ok) avisoImagen = r.motivo;
+    }
+    if (newRevealPath) {
+      const r = await removeImage(card.reveal_image_path); // ok si no había (tarjeta antigua)
+      if (!r.ok) avisoImagen = avisoImagen || r.motivo;
     }
     return { card: withUrl(data), avisoImagen };
   }
@@ -64,8 +78,10 @@ const Storage = (() => {
     if (error) throw error;
     // Con RLS, un delete sin permiso no da error: simplemente borra 0 filas.
     if (!data || data.length === 0) throw new Error('No se eliminó (sin permiso o la tarjeta ya no existe).');
-    const r = await removeImage(card.image_path);
-    return { avisoImagen: r.ok ? null : r.motivo };
+    const r1 = await removeImage(card.image_path);
+    const r2 = await removeImage(card.reveal_image_path);
+    const motivo = (!r1.ok && r1.motivo) || (!r2.ok && r2.motivo) || null;
+    return { avisoImagen: motivo };
   }
 
   // ---------- Sesión de editores ----------

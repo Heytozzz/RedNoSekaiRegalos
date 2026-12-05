@@ -55,11 +55,17 @@
     <form id="form-tarjeta">
       <h2 id="dlg-titulo">Nueva tarjeta</h2>
 
-      <label>Imagen
+      <label>Imagen de portada (la que se ve en la tarjeta)
         <input id="f-imagen" type="file" accept="image/*" required>
       </label>
-      <img id="f-preview" alt="Vista previa de la imagen" hidden>
+      <img id="f-preview" alt="Vista previa de la imagen de portada" hidden>
       <p id="f-info" class="ayuda"></p>
+
+      <label>Imagen sorpresa (aparece al hacer clic otra vez, ya desenvuelta)
+        <input id="f-sorpresa" type="file" accept="image/*" required>
+      </label>
+      <img id="f-preview-sorpresa" alt="Vista previa de la imagen sorpresa" hidden>
+      <p id="f-info-sorpresa" class="ayuda"></p>
 
       <label>Título
         <input id="f-titulo" type="text" maxlength="120" required>
@@ -78,7 +84,7 @@
         <legend>Envoltura de regalo</legend>
         <label class="check">
           <input id="f-envuelta" type="checkbox">
-          Ocultar bajo una envoltura (se revela al desenvolverla)
+          Ocultar bajo una envoltura (cubre toda la tarjeta; se revela al desenvolverla)
         </label>
         <div id="f-colores" role="radiogroup" aria-label="Color de la envoltura" hidden></div>
       </fieldset>
