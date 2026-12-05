@@ -54,6 +54,15 @@ alter table public.cards drop constraint if exists cards_wrap_color_len;
 alter table public.cards add constraint cards_wrap_color_len check (wrap_color is null or char_length(wrap_color) <= 20);
 -- Imagen sorpresa: la que se muestra al abrir el regalo (si es null se usa image_path):
 alter table public.cards add column if not exists reveal_image_path text;
+-- Estampado del papel de regalo (imagen + separación %, tamaño % y rotación en grados):
+alter table public.cards add column if not exists pattern_path text;
+alter table public.cards add column if not exists pattern_gap  smallint not null default 35;
+alter table public.cards add column if not exists pattern_size smallint not null default 28;
+alter table public.cards add column if not exists pattern_rot  smallint not null default 0;
+alter table public.cards drop constraint if exists cards_pattern_ranges;
+alter table public.cards add constraint cards_pattern_ranges check (
+  pattern_gap between 0 and 100 and pattern_size between 10 and 60 and pattern_rot between -180 and 180
+);
 alter table public.cards enable row level security;
 
 create policy "cards_select_public" on public.cards

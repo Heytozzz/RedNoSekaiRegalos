@@ -87,6 +87,24 @@
           Ocultar bajo una envoltura (cubre toda la tarjeta; se revela al desenvolverla)
         </label>
         <div id="f-colores" role="radiogroup" aria-label="Color de la envoltura" hidden></div>
+
+        <div id="f-patron-bloque" hidden>
+          <label>Estampado del papel (opcional)
+            <input id="f-patron" type="file" accept="image/*">
+          </label>
+          <p id="f-info-patron" class="ayuda"></p>
+          <button type="button" id="f-pat-quitar" hidden>Quitar estampado</button>
+          <label class="rango">Separación entre imágenes <output id="o-gap">35%</output>
+            <input id="f-pat-gap" type="range" min="0" max="100" step="1" value="35">
+          </label>
+          <label class="rango">Tamaño de cada imagen <output id="o-size">28%</output>
+            <input id="f-pat-size" type="range" min="10" max="60" step="1" value="28">
+          </label>
+          <label class="rango">Rotación de las imágenes <output id="o-rot">0°</output>
+            <input id="f-pat-rot" type="range" min="-180" max="180" step="5" value="0">
+          </label>
+          <div id="f-pat-preview" role="img" aria-label="Vista previa del papel"></div>
+        </div>
       </fieldset>
 
       <p id="f-msg" role="status"></p>

@@ -5,10 +5,10 @@ const Storage = (() => {
   const bucket = () => client.storage.from(cfg.BUCKET);
 
   const imageUrl = (path) => (path ? bucket().getPublicUrl(path).data.publicUrl : null);
-  const withUrl = (row) => ({ ...row, imageUrl: imageUrl(row.image_path), revealUrl: imageUrl(row.reveal_image_path) });
+  const withUrl = (row) => ({ ...row, imageUrl: imageUrl(row.image_path), revealUrl: imageUrl(row.reveal_image_path), patternUrl: imageUrl(row.pattern_path) });
 
   async function uploadImage(blob) {
-    const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+    const ext = { 'image/webp': 'webp', 'image/png': 'png' }[blob.type] || 'jpg';
     const path = `${crypto.randomUUID()}.${ext}`;
     const { error } = await bucket().upload(path, blob, {
       contentType: blob.type,
@@ -35,40 +35,52 @@ const Storage = (() => {
     return data.map(withUrl);
   }
 
-  async function createCard({ title, description, recipient, imageBlob, revealBlob, wrapped = false, wrap_color = null }) {
-    const image_path = imageBlob ? await uploadImage(imageBlob) : null;
-    let reveal_image_path = null;
+  // Sube imágenes en orden; si algo falla, borra las que ya se habían subido.
+  const subidas = () => {
+    const lista = [];
+    return { lista, subir: async (blob) => { if (!blob) return null; const p = await uploadImage(blob); lista.push(p); return p; } };
+  };
+
+  async function createCard({ title, description, recipient, imageBlob, revealBlob, patternBlob, wrapped = false, wrap_color = null,
+                              pattern_gap = 35, pattern_size = 28, pattern_rot = 0 }) {
+    const { lista, subir } = subidas();
     try {
-      reveal_image_path = revealBlob ? await uploadImage(revealBlob) : null;
-    } catch (err) { await removeImage(image_path); throw err; }
-    const { data, error } = await client
-      .from('cards').insert({ title, description, recipient, image_path, reveal_image_path, wrapped, wrap_color })
-      .select().single();
-    if (error) { await removeImage(image_path); await removeImage(reveal_image_path); throw error; }
-    return withUrl(data);
+      const image_path = await subir(imageBlob);
+      const reveal_image_path = await subir(revealBlob);
+      const pattern_path = wrapped ? await subir(patternBlob) : null;
+      const { data, error } = await client.from('cards')
+        .insert({ title, description, recipient, image_path, reveal_image_path, pattern_path, pattern_gap, pattern_size, pattern_rot, wrapped, wrap_color })
+        .select().single();
+      if (error) throw error;
+      return withUrl(data);
+    } catch (err) {
+      await Promise.all(lista.map(removeImage));
+      throw err;
+    }
   }
 
-  async function updateCard(card, { title, description, recipient, imageBlob, revealBlob, wrapped = false, wrap_color = null }) {
-    const fields = { title, description, recipient, wrapped, wrap_color, updated_at: new Date().toISOString() };
-    let newPath = null;
-    let newRevealPath = null;
-    if (imageBlob) { newPath = await uploadImage(imageBlob); fields.image_path = newPath; }
-    if (revealBlob) {
-      try { newRevealPath = await uploadImage(revealBlob); }
-      catch (err) { await removeImage(newPath); throw err; }
-      fields.reveal_image_path = newRevealPath;
+  async function updateCard(card, { title, description, recipient, imageBlob, revealBlob, patternBlob, quitarPatron = false, wrapped = false, wrap_color = null,
+                                    pattern_gap = 35, pattern_size = 28, pattern_rot = 0 }) {
+    const fields = { title, description, recipient, wrapped, wrap_color, pattern_gap, pattern_size, pattern_rot, updated_at: new Date().toISOString() };
+    const { lista, subir } = subidas();
+    const viejas = []; // imágenes reemplazadas: se borran solo si el guardado sale bien
+    let data;
+    try {
+      if (imageBlob) { fields.image_path = await subir(imageBlob); viejas.push(card.image_path); }
+      if (revealBlob) { fields.reveal_image_path = await subir(revealBlob); viejas.push(card.reveal_image_path); }
+      if (patternBlob) { fields.pattern_path = await subir(patternBlob); viejas.push(card.pattern_path); }
+      else if (quitarPatron && card.pattern_path) { fields.pattern_path = null; viejas.push(card.pattern_path); }
+      const r = await client.from('cards').update(fields).eq('id', card.id).select().single();
+      if (r.error) throw r.error;
+      data = r.data;
+    } catch (err) {
+      await Promise.all(lista.map(removeImage));
+      throw err;
     }
-    const { data, error } = await client
-      .from('cards').update(fields).eq('id', card.id).select().single();
-    if (error) { await removeImage(newPath); await removeImage(newRevealPath); throw error; }
     let avisoImagen = null;
-    if (newPath) {
-      const r = await removeImage(card.image_path);
-      if (!r.ok) avisoImagen = r.motivo;
-    }
-    if (newRevealPath) {
-      const r = await removeImage(card.reveal_image_path); // ok si no había (tarjeta antigua)
-      if (!r.ok) avisoImagen = avisoImagen || r.motivo;
+    for (const v of viejas) {
+      const r = await removeImage(v); // ok si no había (tarjeta antigua)
+      if (!r.ok && !avisoImagen) avisoImagen = r.motivo;
     }
     return { card: withUrl(data), avisoImagen };
   }
@@ -78,9 +90,11 @@ const Storage = (() => {
     if (error) throw error;
     // Con RLS, un delete sin permiso no da error: simplemente borra 0 filas.
     if (!data || data.length === 0) throw new Error('No se eliminó (sin permiso o la tarjeta ya no existe).');
-    const r1 = await removeImage(card.image_path);
-    const r2 = await removeImage(card.reveal_image_path);
-    const motivo = (!r1.ok && r1.motivo) || (!r2.ok && r2.motivo) || null;
+    let motivo = null;
+    for (const p of [card.image_path, card.reveal_image_path, card.pattern_path]) {
+      const r = await removeImage(p);
+      if (!r.ok && !motivo) motivo = r.motivo;
+    }
     return { avisoImagen: motivo };
   }
 

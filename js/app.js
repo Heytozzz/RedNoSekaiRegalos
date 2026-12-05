@@ -30,6 +30,7 @@ const state = {
   cards: [], filtro: null,
   editing: null, imagenBlob: null, previewUrl: null,
   sorpresaBlob: null, sorpresaUrl: null, // segunda imagen (la que se ve al abrir el regalo)
+  patronBlob: null, patronUrl: null, quitarPatron: false, // estampado del papel (opcional)
   nuevaId: null // id de la tarjeta recién creada (para su animación)
 };
 
@@ -119,7 +120,7 @@ const MAX_ORIGINAL = 20 * 1024 * 1024; // 20 MB
 
 const aBlob = (canvas, tipo) => new Promise((res) => canvas.toBlob(res, tipo, CALIDAD));
 
-async function comprimirImagen(file) {
+async function comprimirImagen(file, { maxLado = MAX_LADO, fallback = 'image/jpeg' } = {}) {
   if (!file.type.startsWith('image/')) throw new Error('El archivo no es una imagen.');
   if (file.size > MAX_ORIGINAL) throw new Error('La imagen pesa más de 20 MB.');
 
@@ -130,7 +131,7 @@ async function comprimirImagen(file) {
     throw new Error('No se pudo leer la imagen. Prueba con JPG, PNG o WebP.');
   }
 
-  const escala = Math.min(1, MAX_LADO / Math.max(bmp.width, bmp.height));
+  const escala = Math.min(1, maxLado / Math.max(bmp.width, bmp.height));
   const w = Math.round(bmp.width * escala);
   const h = Math.round(bmp.height * escala);
   const canvas = document.createElement('canvas');
@@ -140,7 +141,7 @@ async function comprimirImagen(file) {
   bmp.close?.();
 
   let blob = await aBlob(canvas, 'image/webp');
-  if (!blob || blob.type !== 'image/webp') blob = await aBlob(canvas, 'image/jpeg'); // navegadores sin WebP
+  if (!blob || blob.type !== 'image/webp') blob = await aBlob(canvas, fallback); // navegadores sin WebP
   if (!blob) throw new Error('No se pudo comprimir la imagen.');
   return { blob, w, h };
 }
@@ -163,6 +164,13 @@ const SLOTS = {
     actual: (c) => c.revealUrl,
     aviso: 'Imagen sorpresa actual. Elige otra solo si quieres cambiarla.',
     avisoVacio: 'Esta tarjeta aún no tiene imagen sorpresa: al abrirla se verá la imagen de portada.'
+  },
+  patron: { // sin <img> propio: se ve en la vista previa del papel
+    input: '#f-patron', info: '#f-info-patron',
+    blob: 'patronBlob', url: 'patronUrl',
+    actual: (c) => c.patternUrl,
+    opts: { maxLado: 512, fallback: 'image/png' }, // 512 px bastan para el estampado; PNG para no perder la transparencia
+    cambio: () => { state.quitarPatron = false; actualizarPreviewPatron(); }
   }
 };
 
@@ -170,8 +178,10 @@ function limpiarImagen(s) {
   if (state[s.url]) URL.revokeObjectURL(state[s.url]);
   state[s.url] = null;
   state[s.blob] = null;
-  $(s.preview).hidden = true;
-  $(s.preview).removeAttribute('src');
+  if (s.preview) {
+    $(s.preview).hidden = true;
+    $(s.preview).removeAttribute('src');
+  }
   $(s.info).textContent = '';
 }
 
@@ -179,8 +189,10 @@ function limpiarImagen(s) {
 function mostrarImagenActual(s, card) {
   const url = card && s.actual(card);
   if (!url) return false;
-  $(s.preview).src = url;
-  $(s.preview).hidden = false;
+  if (s.preview) {
+    $(s.preview).src = url;
+    $(s.preview).hidden = false;
+  }
   return true;
 }
 
@@ -190,21 +202,25 @@ function initSlotImagen(s) {
     limpiarImagen(s);
     if (!file) {
       if (state.editing) mostrarImagenActual(s, state.editing);
+      s.cambio?.();
       return;
     }
     $(s.info).textContent = 'Procesando imagen…';
     try {
-      const { blob, w, h } = await comprimirImagen(file);
+      const { blob, w, h } = await comprimirImagen(file, s.opts);
       state[s.blob] = blob;
       state[s.url] = URL.createObjectURL(blob);
-      $(s.preview).src = state[s.url];
-      $(s.preview).hidden = false;
+      if (s.preview) {
+        $(s.preview).src = state[s.url];
+        $(s.preview).hidden = false;
+      }
       $(s.info).textContent = `Imagen lista: ${w}×${h}, ${kb(blob.size)} (original ${kb(file.size)})`;
     } catch (err) {
       e.target.value = '';
       $(s.info).textContent = err.message;
       if (state.editing) mostrarImagenActual(s, state.editing);
     }
+    s.cambio?.();
   });
 }
 
@@ -215,6 +231,11 @@ function abrirFormulario(card = null) {
   $('#form-tarjeta').reset();
   limpiarImagen(SLOTS.portada);
   limpiarImagen(SLOTS.sorpresa);
+  limpiarImagen(SLOTS.patron);
+  state.quitarPatron = false;
+  $('#f-pat-gap').value = card?.pattern_gap ?? 35;
+  $('#f-pat-size').value = card?.pattern_size ?? 28;
+  $('#f-pat-rot').value = card?.pattern_rot ?? 0;
   $('#f-msg').textContent = '';
   setEnvoltura(card ? !!card.wrapped : false, card?.wrap_color);
   $('#dlg-titulo').textContent = card ? 'Editar tarjeta' : 'Nueva tarjeta';
@@ -230,7 +251,9 @@ function abrirFormulario(card = null) {
     $(SLOTS.sorpresa.info).textContent = mostrarImagenActual(SLOTS.sorpresa, card)
       ? SLOTS.sorpresa.aviso
       : SLOTS.sorpresa.avisoVacio;
+    $(SLOTS.patron.info).textContent = card.patternUrl ? 'Estampado actual. Elige otra imagen solo si quieres cambiarlo.' : '';
   }
+  actualizarPreviewPatron();
 
   const destinatarios = [...new Set(state.cards.map((c) => c.recipient))].sort();
   $('#lista-destinatarios').replaceChildren(
@@ -242,6 +265,7 @@ function abrirFormulario(card = null) {
 function setEnvoltura(envuelta, color) {
   $('#f-envuelta').checked = envuelta;
   $('#f-colores').hidden = !envuelta;
+  $('#f-patron-bloque').hidden = !envuelta;
   const clave = ENVOLTURAS[color] ? color : ENVOLTURA_DEFECTO;
   const radio = document.querySelector(`input[name="f-color"][value="${clave}"]`);
   if (radio) radio.checked = true;
@@ -259,8 +283,35 @@ function initColoresEnvoltura() {
     lab.append(radio, color, el('span', 'muestra-nombre', e.nombre));
     return lab;
   }));
-  $('#f-envuelta').addEventListener('change', () => { cont.hidden = !$('#f-envuelta').checked; });
+  $('#f-envuelta').addEventListener('change', () => {
+    cont.hidden = !$('#f-envuelta').checked;
+    $('#f-patron-bloque').hidden = cont.hidden;
+    actualizarPreviewPatron();
+  });
+  cont.addEventListener('change', actualizarPreviewPatron); // otro color de papel
   setEnvoltura(false);
+}
+
+// Controles del estampado: sliders, botón de quitar y vista previa en vivo.
+function initPatron() {
+  construirPapel($('#f-pat-preview'));
+  const salidas = () => {
+    $('#o-gap').textContent = `${$('#f-pat-gap').value}%`;
+    $('#o-size').textContent = `${$('#f-pat-size').value}%`;
+    $('#o-rot').textContent = `${$('#f-pat-rot').value}°`;
+  };
+  for (const id of ['#f-pat-gap', '#f-pat-size', '#f-pat-rot']) {
+    $(id).addEventListener('input', () => { salidas(); actualizarPreviewPatron(); });
+  }
+  $('#f-pat-quitar').addEventListener('click', () => {
+    limpiarImagen(SLOTS.patron);
+    $('#f-patron').value = '';
+    state.quitarPatron = true;
+    $(SLOTS.patron.info).textContent = 'Se quitará el estampado al guardar.';
+    actualizarPreviewPatron();
+  });
+  $('#form-tarjeta').addEventListener('reset', () => setTimeout(salidas));
+  salidas();
 }
 
 function initFormulario() {
@@ -272,6 +323,7 @@ function initFormulario() {
 
   initSlotImagen(SLOTS.portada);
   initSlotImagen(SLOTS.sorpresa);
+  initSlotImagen(SLOTS.patron);
 
   $('#form-tarjeta').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -296,7 +348,12 @@ function initFormulario() {
       wrapped: $('#f-envuelta').checked,
       wrap_color: $('#f-envuelta').checked
         ? (document.querySelector('input[name="f-color"]:checked')?.value || ENVOLTURA_DEFECTO)
-        : null
+        : null,
+      patternBlob: $('#f-envuelta').checked ? state.patronBlob : null,
+      quitarPatron: state.quitarPatron,
+      pattern_gap: Number($('#f-pat-gap').value),
+      pattern_size: Number($('#f-pat-size').value),
+      pattern_rot: Number($('#f-pat-rot').value)
     };
 
     btn.disabled = true;
@@ -317,6 +374,8 @@ function initFormulario() {
       }
       limpiarImagen(SLOTS.portada);
       limpiarImagen(SLOTS.sorpresa);
+      limpiarImagen(SLOTS.patron);
+      state.quitarPatron = false;
       dlg.close();
       renderFeed();
       if (state.nuevaId) { celebrarNueva(state.nuevaId); state.nuevaId = null; }
@@ -407,6 +466,99 @@ function crearPost(card) {
   return post;
 }
 
+// ---------- Papel de regalo: capas y estampado ----------
+// Cada mitad del papel lleva, de abajo arriba: color → estampado (.patron, mezcla «luz suave»)
+// → textura del papel (rayas, sombra, grano) → lazos. Así el estampado parece impreso en el papel.
+function construirPapel(cont) {
+  const mono = el('span', 'mono');
+  mono.append(el('i'), el('i'), el('b'));
+  const mitad = (lado) => {
+    const p = el('span', `papel ${lado}`);
+    p.append(el('span', 'patron'), el('span', 'textura'));
+    return p;
+  };
+  cont.append(mitad('izq'), mitad('der'), mono);
+}
+
+// Tesela del estampado: una celda cuadrada con 2 imágenes en diagonal (como un tablero de ajedrez).
+// «gap» es la separación entre imágenes vecinas, en % del tamaño de la imagen; «rot», grados.
+const teselas = new Map();
+function cargarImagen(url) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous'; // necesario para poder dibujarla en un canvas
+    img.onload = () => res(img);
+    img.onerror = () => rej(new Error('No se pudo cargar la imagen del estampado.'));
+    img.src = url;
+  });
+}
+async function dibujarTesela(url, gap, rot) {
+  const img = await cargarImagen(url);
+  const S = 256, rad = (rot * Math.PI) / 180;
+  const esc = S / Math.max(img.width, img.height);
+  const w = img.width * esc, h = img.height * esc;
+  const E = S * (Math.abs(Math.cos(rad)) + Math.abs(Math.sin(rad))); // lado de la caja que ocupa al girar
+  const a = E * (1 + gap / 100);
+  const N = Math.round(2 * a);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = N;
+  const ctx = canvas.getContext('2d');
+  for (const k of [0.5, 1.5]) {
+    ctx.save();
+    ctx.translate(a * k, a * k);
+    ctx.rotate(rad);
+    ctx.drawImage(img, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+  if (!blob) throw new Error('No se pudo generar el estampado.');
+  return { url: URL.createObjectURL(blob), celda: (2 * a) / S }; // celda: en «tamaños de imagen»
+}
+function crearTesela(url, gap, rot, cache = true) {
+  if (!cache) return dibujarTesela(url, gap, rot);
+  const clave = `${url}|${gap}|${rot}`;
+  if (!teselas.has(clave)) teselas.set(clave, dibujarTesela(url, gap, rot));
+  return teselas.get(clave);
+}
+
+// size: tamaño de cada imagen en % del ancho de la tarjeta. Devuelve la tesela usada (o null).
+async function aplicarPatron(cont, { url, gap = 35, size = 28, rot = 0, cache = true }, vigente = () => true) {
+  cont.classList.remove('con-patron');
+  if (!url) return null;
+  try {
+    const t = await crearTesela(url, gap, rot, cache);
+    if (!vigente()) return t;
+    cont.style.setProperty('--pat', `url(${t.url})`);
+    cont.style.setProperty('--cel', `${(t.celda * size).toFixed(2)}cqw`);
+    cont.classList.add('con-patron');
+    return t;
+  } catch { return null; /* sin estampado: el papel se ve liso */ }
+}
+
+// Vista previa del formulario: el papel con el color, la imagen y los ajustes actuales.
+let seqPrev = 0;
+let teselaPrev = null;
+async function actualizarPreviewPatron() {
+  const cont = $('#f-pat-preview');
+  if (!cont) return;
+  const e = envoltura(document.querySelector('input[name="f-color"]:checked')?.value);
+  cont.style.setProperty('--env', e.papel);
+  cont.style.setProperty('--lazo', e.lazo);
+  cont.style.setProperty('--lazo-osc', e.lazoOsc);
+  const url = state.patronUrl || (state.editing && !state.quitarPatron ? state.editing.patternUrl : null);
+  const mi = ++seqPrev;
+  const t = await aplicarPatron(cont, {
+    url, cache: false,
+    gap: Number($('#f-pat-gap').value), size: Number($('#f-pat-size').value), rot: Number($('#f-pat-rot').value)
+  }, () => mi === seqPrev);
+  if (t && t !== teselaPrev) { // las teselas de la vista previa no se guardan en caché: se liberan
+    const vieja = teselaPrev;
+    teselaPrev = t;
+    if (vieja) setTimeout(() => URL.revokeObjectURL(vieja.url), 500);
+  }
+  $('#f-pat-quitar').hidden = !(state.editing?.patternUrl && !state.quitarPatron && !state.patronBlob);
+}
+
 // Tarjeta envuelta: el papel cubre TODA la tarjeta (cabecera, imagen, título y descripción).
 // No se pone en la página ni el destinatario ni nada del contenido hasta que se desenvuelve.
 function crearPostEnvuelto(card) {
@@ -420,9 +572,8 @@ function crearPostEnvuelto(card) {
   papel.style.setProperty('--env', e.papel);
   papel.style.setProperty('--lazo', e.lazo);
   papel.style.setProperty('--lazo-osc', e.lazoOsc);
-  const mono = el('span', 'mono');
-  mono.append(el('i'), el('i'), el('b'));
-  papel.append(el('span', 'papel izq'), el('span', 'papel der'), mono);
+  construirPapel(papel);
+  aplicarPatron(papel, { url: card.patternUrl, gap: card.pattern_gap, size: card.pattern_size, rot: card.pattern_rot });
   post.append(papel);
 
   papel.addEventListener('click', () => desenvolver(card, post));
@@ -578,6 +729,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initVisor();
   initModo();
   initColoresEnvoltura();
+  initPatron();
 
   // Importante: no llamar a Supabase directamente dentro del callback; se difiere.
   Storage.onAuthChange((session) => setTimeout(() => applySession(session), 0));
