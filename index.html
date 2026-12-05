@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RedNoSekai Regalos</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>RedNoSekai Regalos</h1>
+    <div id="acciones">
+      <span id="usuario" hidden></span>
+      <button id="btn-nueva" type="button" hidden>+ Nueva tarjeta</button>
+      <button id="btn-entrar" type="button">Entrar como editor</button>
+      <button id="btn-salir" type="button" hidden>Salir</button>
+    </div>
+  </header>
+
+  <main>
+    <p id="estado" role="status"></p>
+    <section id="filtros"></section>
+    <section id="feed" aria-live="polite">
+      <p id="feed-vacio">Aún no hay regalos. ¡Crea la primera tarjeta!</p>
+    </section>
+  </main>
+
+  <!-- Login de editores -->
+  <dialog id="dlg-login">
+    <form id="form-login">
+      <h2>Entrar como editor</h2>
+      <p>Te enviaremos un enlace al correo. Solo funciona con cuentas autorizadas.</p>
+      <label>Correo
+        <input id="login-email" type="email" required autocomplete="email">
+      </label>
+      <p id="login-msg" role="status"></p>
+      <menu>
+        <button type="button" id="login-cancelar">Cerrar</button>
+        <button type="submit" id="login-enviar">Enviar enlace</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <!-- Formulario de tarjeta (solo editores) -->
+  <dialog id="dlg-tarjeta">
+    <form id="form-tarjeta">
+      <h2 id="dlg-titulo">Nueva tarjeta</h2>
+
+      <label>Imagen
+        <input id="f-imagen" type="file" accept="image/*" required>
+      </label>
+      <img id="f-preview" alt="Vista previa de la imagen" hidden>
+      <p id="f-info" class="ayuda"></p>
+
+      <label>Título
+        <input id="f-titulo" type="text" maxlength="120" required>
+      </label>
+
+      <label>Descripción
+        <textarea id="f-descripcion" rows="4" maxlength="2000"></textarea>
+      </label>
+
+      <label>Para (destinatario)
+        <input id="f-destinatario" type="text" maxlength="80" list="lista-destinatarios" required>
+      </label>
+      <datalist id="lista-destinatarios"></datalist>
+
+      <p id="f-msg" role="status"></p>
+      <menu>
+        <button type="button" id="btn-cancelar">Cancelar</button>
+        <button type="submit" id="btn-guardar">Guardar</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

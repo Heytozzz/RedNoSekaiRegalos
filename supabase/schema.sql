@@ -1,0 +1,91 @@
+-- Ejecutar en Supabase > SQL Editor. Se puede volver a ejecutar sin errores (es idempotente).
+-- Un solo tablero: todos pueden VER; solo los EDITORES (tabla public.editors) pueden escribir.
+
+-- 0) Limpieza de políticas de ejecuciones anteriores ---------------------------
+drop policy if exists "cards_select_public"  on public.cards;
+drop policy if exists "cards_insert_owner"   on public.cards;
+drop policy if exists "cards_update_owner"   on public.cards;
+drop policy if exists "cards_delete_owner"   on public.cards;
+drop policy if exists "cards_insert_editors" on public.cards;
+drop policy if exists "cards_update_editors" on public.cards;
+drop policy if exists "cards_delete_editors" on public.cards;
+
+drop policy if exists "img_insert_owner"   on storage.objects;
+drop policy if exists "img_update_owner"   on storage.objects;
+drop policy if exists "img_delete_owner"   on storage.objects;
+drop policy if exists "img_select_editors" on storage.objects;
+drop policy if exists "img_insert_editors" on storage.objects;
+drop policy if exists "img_update_editors" on storage.objects;
+drop policy if exists "img_delete_editors" on storage.objects;
+
+-- 1) Editores ---------------------------------------------------------------
+create table if not exists public.editors (
+  user_id uuid primary key references auth.users(id) on delete cascade
+);
+alter table public.editors enable row level security;
+-- Sin políticas: nadie la toca desde el navegador. Se administra desde el SQL Editor.
+
+create or replace function public.is_editor()
+returns boolean
+language sql stable security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.editors where user_id = auth.uid());
+$$;
+grant execute on function public.is_editor() to anon, authenticated;
+
+-- 2) Tarjetas ---------------------------------------------------------------
+create table if not exists public.cards (
+  id          uuid primary key default gen_random_uuid(),
+  title       text not null check (char_length(title) <= 120),
+  description text check (char_length(description) <= 2000),
+  recipient   text not null check (char_length(recipient) <= 80),
+  image_path  text,
+  created_by  uuid default auth.uid(),
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+-- Por si la tabla ya existía de una ejecución anterior sin esta columna:
+alter table public.cards add column if not exists created_by uuid default auth.uid();
+alter table public.cards enable row level security;
+
+create policy "cards_select_public" on public.cards
+  for select to anon, authenticated using (true);
+create policy "cards_insert_editors" on public.cards
+  for insert to authenticated with check (public.is_editor());
+create policy "cards_update_editors" on public.cards
+  for update to authenticated using (public.is_editor()) with check (public.is_editor());
+create policy "cards_delete_editors" on public.cards
+  for delete to authenticated using (public.is_editor());
+
+-- Permisos de acceso a la tabla (aparte de las políticas RLS). Sin esto sale "permission denied".
+grant usage on schema public to anon, authenticated;
+grant select on public.cards to anon, authenticated;
+grant insert, update, delete on public.cards to authenticated;
+
+-- 3) Imágenes ---------------------------------------------------------------
+insert into storage.buckets (id, name, public)
+values ('gift-images', 'gift-images', true)
+on conflict (id) do nothing;
+
+-- Necesaria para borrar: un DELETE con WHERE también exige poder "ver" la fila.
+-- Solo editores (los visitantes ven las imágenes por su URL pública, sin esta política).
+create policy "img_select_editors" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'gift-images' and public.is_editor());
+
+create policy "img_insert_editors" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'gift-images' and public.is_editor());
+create policy "img_update_editors" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'gift-images' and public.is_editor());
+create policy "img_delete_editors" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'gift-images' and public.is_editor());
+
+-- 4) Añadir editores (el usuario debe existir en Authentication > Users)
+-- Cambia el correo y ejecuta esta línea por cada persona a la que quieras dar acceso:
+-- insert into public.editors (user_id) select id from auth.users where email = 'tu@correo.com' on conflict do nothing;
+-- Para quitar acceso:
+-- delete from public.editors where user_id = (select id from auth.users where email = 'tu@correo.com');
