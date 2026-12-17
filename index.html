@@ -157,6 +157,7 @@
   <dialog id="ruleta" aria-labelledby="r-titulo">
     <header>
       <button id="r-salir">Volver</button>
+      <button id="r-devolver" disabled>Devolver regalos</button>
       <button id="r-ajustes">Ajustes</button>
     </header>
     <div class="r-centro">
@@ -165,6 +166,16 @@
       <div id="r-cinta" aria-hidden="true" inert></div>
       <button id="r-girar">Girar ruleta</button>
     </div>
+  </dialog>
+  <dialog id="r-recuperar" aria-labelledby="r-recuperar-titulo">
+    <h2 id="r-recuperar-titulo">Devolver regalos a la ruleta</h2>
+    <p>Los regalos seleccionados volverán a participar y recuperarán su envoltura si tenían una.</p>
+    <label><input type="checkbox" id="r-todos"> Seleccionar todos</label>
+    <div id="r-abiertos"></div>
+    <menu>
+      <button id="r-cancelar-devolucion">Cancelar</button>
+      <button id="r-confirmar" disabled>Devolver</button>
+    </menu>
   </dialog>
   <dialog id="r-menu" aria-labelledby="r-config">
     <form method="dialog">

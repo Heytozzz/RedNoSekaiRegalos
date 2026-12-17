@@ -383,3 +383,25 @@ html:has(#ruleta[open]) { overflow: hidden; }
   border-radius:8px; border:1px solid var(--borde); background:var(--fondo); color:var(--texto);
 }
 #r-menu menu button:last-child { background:var(--dorado); color:var(--fondo); }
+
+/* Devolución de regalos abiertos */
+#ruleta header { position: relative; z-index: 1; gap: 4px; }
+#r-recuperar[open] { display: flex; flex-direction: column; max-height: 90dvh; }
+#r-recuperar p { color: var(--texto-suave); margin: 0 0 10px; }
+#r-recuperar label { display: flex; gap: 10px; align-items: center; cursor: pointer; padding: 10px 4px; overflow-wrap: anywhere; }
+#r-recuperar input { flex: none; accent-color: var(--dorado); width: 18px; height: 18px; }
+#r-abiertos { max-height: 42dvh; overflow-y: auto; border-block: 1px solid var(--borde); }
+#r-abiertos label:hover { background: var(--imagen-fondo); }
+#r-confirmar { background: var(--dorado-claro); color: var(--fondo); }
+@media (max-width: 430px), (max-height: 620px) {
+  #ruleta header { padding: 8px 6px; }
+  #ruleta header button { font-size: .8rem; padding: 6px; }
+}
+@media (max-height: 620px) {
+  .r-centro { top: calc(50% + 20px); }
+  #r-cinta { height: 45dvh; }
+  #r-cinta .post { width: min(42vw, 22dvh); }
+  #r-recuperar { padding: 10px; }
+  #r-recuperar p { font-size: .82rem; margin: 0; }
+  #r-recuperar label { padding: 5px; }
+}
