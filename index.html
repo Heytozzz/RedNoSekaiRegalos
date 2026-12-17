@@ -94,6 +94,19 @@
         </label>
         <div id="f-colores" role="radiogroup" aria-label="Color de la envoltura" hidden></div>
 
+        <div id="f-custom" hidden>
+          <div class="cust-tabs" role="group" aria-label="Qué color cambiar">
+            <button type="button" data-obj="papel" aria-pressed="true"><i id="cp-papel"></i> Papel</button>
+            <button type="button" data-obj="lazo" aria-pressed="false"><i id="cp-lazo"></i> Listón</button>
+          </div>
+          <div id="f-rejilla" aria-label="Colores"></div>
+          <label class="hex">Código de color
+            <input id="f-hex" type="text" maxlength="7" placeholder="#b8323f" autocomplete="off">
+          </label>
+        </div>
+
+        <div id="f-pat-preview" role="img" aria-label="Vista previa del papel" hidden></div>
+
         <details id="f-patron-bloque" hidden>
           <summary>Estampado del papel (opcional)</summary>
           <div class="pat-cont">
@@ -117,9 +130,19 @@
           <label class="rango">Opacidad <output id="o-op">100%</output>
             <input id="f-pat-op" type="range" min="0" max="100" step="1" value="100">
           </label>
-          <div id="f-pat-preview" role="img" aria-label="Vista previa del papel"></div>
           </div>
         </details>
+
+        <div id="f-presets" hidden>
+          <p class="ayuda">Mis presets de envoltura</p>
+          <div id="f-lista-presets"></div>
+          <div class="guardar-preset">
+            <input id="f-preset-nombre" type="text" maxlength="40" placeholder="Nombre del preset">
+            <label class="check"><input id="f-preset-patron" type="checkbox" checked> Incluir estampado</label>
+            <button type="button" id="f-preset-guardar">Guardar preset</button>
+          </div>
+          <p id="f-preset-msg" class="ayuda" role="status"></p>
+        </div>
       </fieldset>
 
       <p id="f-msg" role="status"></p>

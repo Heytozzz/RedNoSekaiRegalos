@@ -24,7 +24,43 @@ const ENVOLTURAS = {
   plata:    { nombre: 'Plata',           papel: '#b9bec9', lazo: '#27396b', lazoOsc: '#1b284d', texto: '#1b2233' }
 };
 const ENVOLTURA_DEFECTO = 'rojo';
-const envoltura = (clave) => ENVOLTURAS[clave] || ENVOLTURAS[ENVOLTURA_DEFECTO];
+
+// Utilidades de color (hex #rrggbb ⇄ HSL, luminancia para elegir texto legible).
+const hexOk = (h) => /^#[0-9a-f]{6}$/i.test(h || '');
+function hexAHsl(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  let h = 0, s = 0;
+  if (d) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+  }
+  return [h, s, l];
+}
+function hslAHex(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return '#' + [r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+}
+const luminancia = (hex) => {
+  const v = [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+};
+
+// Paleta de una envoltura: un preset por clave o, con clave 'custom', los colores elegidos (c = {papel, lazo}).
+function envoltura(clave, c) {
+  if (clave === 'custom' && c && hexOk(c.papel) && hexOk(c.lazo)) {
+    const [h, s, l] = hexAHsl(c.lazo);
+    return {
+      nombre: 'Personalizado', papel: c.papel, lazo: c.lazo,
+      lazoOsc: hslAHex(h, s, Math.max(0, l - 0.18)),
+      texto: luminancia(c.papel) > 0.4 ? '#2a121b' : '#f5e9d4'
+    };
+  }
+  return ENVOLTURAS[clave] || ENVOLTURAS[ENVOLTURA_DEFECTO];
+}
+const envolturaDe = (card) => envoltura(card.wrap_color, { papel: card.wrap_paper, lazo: card.wrap_ribbon });
 
 // Preferencias del navegador (si el almacenamiento está bloqueado, la página sigue funcionando).
 const LS_MODO = 'rns_modo_editor';
@@ -39,6 +75,8 @@ const state = {
   session: null, editor: false,
   modoEditor: leerLS(LS_MODO) !== '0', // el switch "Modo editor / Solo ver" (solo lo usan los editores)
   cards: [], filtro: null,
+  custom: { papel: '#b8323f', lazo: '#f5e9d4', objetivo: 'papel' }, // colores de la envoltura personalizada
+  presets: [], // presets de envoltura guardados
   editing: null, imagenBlob: null, previewUrl: null,
   sorpresaBlob: null, sorpresaUrl: null, // segunda imagen (la que se ve al abrir el regalo)
   patronBlob: null, patronUrl: null, quitarPatron: false, // estampado del papel (opcional)
@@ -251,7 +289,11 @@ function abrirFormulario(card = null) {
   $('#f-patron-bloque').open = !!card?.patternUrl; // el estampado va plegado salvo que la tarjeta ya tenga uno
   $('#f-pat-modo').value = card?.pattern_mode ?? 'soft-light';
   $('#f-msg').textContent = '';
+  state.custom = card?.wrap_color === 'custom' && hexOk(card.wrap_paper) && hexOk(card.wrap_ribbon)
+    ? { papel: card.wrap_paper, lazo: card.wrap_ribbon, objetivo: 'papel' }
+    : { papel: '#b8323f', lazo: '#f5e9d4', objetivo: 'papel' };
   setEnvoltura(card ? !!card.wrapped : false, card?.wrap_color);
+  cargarPresets();
   $('#dlg-titulo').textContent = card ? 'Editar tarjeta' : 'Nueva tarjeta';
   $('#f-imagen').required = !card; // al editar, las imágenes son opcionales
 
@@ -275,13 +317,22 @@ function abrirFormulario(card = null) {
   $('#dlg-tarjeta').showModal();
 }
 
+const colorElegido = () => $('#f-envuelta').checked
+  ? (document.querySelector('input[name="f-color"]:checked')?.value || ENVOLTURA_DEFECTO) : null;
+const envolturaForm = () => envoltura(document.querySelector('input[name="f-color"]:checked')?.value, state.custom);
+
+// Muestra u oculta todo lo que depende de que la tarjeta lleve envoltura.
+function mostrarBloquesEnvoltura(envuelta) {
+  for (const id of ['#f-colores', '#f-patron-bloque', '#f-pat-preview', '#f-presets']) $(id).hidden = !envuelta;
+  actualizarPanelCustom();
+}
+
 function setEnvoltura(envuelta, color) {
   $('#f-envuelta').checked = envuelta;
-  $('#f-colores').hidden = !envuelta;
-  $('#f-patron-bloque').hidden = !envuelta;
-  const clave = ENVOLTURAS[color] ? color : ENVOLTURA_DEFECTO;
+  const clave = ENVOLTURAS[color] || color === 'custom' ? color : ENVOLTURA_DEFECTO;
   const radio = document.querySelector(`input[name="f-color"][value="${clave}"]`);
   if (radio) radio.checked = true;
+  mostrarBloquesEnvoltura(envuelta);
 }
 
 function initColoresEnvoltura() {
@@ -296,13 +347,165 @@ function initColoresEnvoltura() {
     lab.append(radio, color, el('span', 'muestra-nombre', e.nombre));
     return lab;
   }));
+  const labC = el('label', 'muestra');
+  const radioC = document.createElement('input');
+  radioC.type = 'radio'; radioC.name = 'f-color'; radioC.value = 'custom';
+  const colorC = el('span', 'muestra-color');
+  colorC.style.setProperty('--lazo', '#ffffff');
+  colorC.style.background = 'conic-gradient(#e53935, #fdd835, #43a047, #00acc1, #3949ab, #d81b60, #e53935)';
+  labC.append(radioC, colorC, el('span', 'muestra-nombre', 'Personalizado'));
+  cont.append(labC);
+
   $('#f-envuelta').addEventListener('change', () => {
-    cont.hidden = !$('#f-envuelta').checked;
-    $('#f-patron-bloque').hidden = cont.hidden;
+    mostrarBloquesEnvoltura($('#f-envuelta').checked);
     actualizarPreviewPatron();
   });
-  cont.addEventListener('change', actualizarPreviewPatron); // otro color de papel
+  cont.addEventListener('change', (e) => { // otro color de papel
+    const v = e.target.value;
+    if (ENVOLTURAS[v]) { state.custom.papel = ENVOLTURAS[v].papel; state.custom.lazo = ENVOLTURAS[v].lazo; } // «Personalizado» parte del último preset
+    actualizarPanelCustom();
+    actualizarPreviewPatron();
+  });
   setEnvoltura(false);
+}
+
+// ---------- Colores personalizados y presets guardados ----------
+function actualizarPanelCustom() {
+  const custom = document.querySelector('input[name="f-color"]:checked')?.value === 'custom';
+  $('#f-custom').hidden = !custom || !$('#f-envuelta').checked;
+  const obj = state.custom.objetivo;
+  $('#cp-papel').style.background = state.custom.papel;
+  $('#cp-lazo').style.background = state.custom.lazo;
+  document.querySelectorAll('.cust-tabs button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.obj === obj)));
+  if (document.activeElement !== $('#f-hex')) $('#f-hex').value = state.custom[obj];
+  document.querySelectorAll('#f-rejilla .celda').forEach((c) => c.classList.toggle('sel', c.dataset.hex === state.custom[obj]));
+}
+
+function elegirColor(hex) {
+  state.custom[state.custom.objetivo] = hex;
+  actualizarPanelCustom();
+  actualizarPreviewPatron();
+}
+
+function renderPresets() {
+  $('#f-lista-presets').replaceChildren(...state.presets.map((p) => {
+    const cont = el('span', 'preset');
+    const b = el('button', 'preset-btn');
+    b.type = 'button';
+    b.title = p.pattern_path ? 'Aplicar (incluye estampado)' : 'Aplicar';
+    const m = el('span', 'muestra-color');
+    m.style.setProperty('--env', p.paper);
+    m.style.setProperty('--lazo', p.ribbon);
+    b.append(m, el('span', 'preset-nombre', p.pattern_path ? `${p.name} ▦` : p.name));
+    b.addEventListener('click', () => aplicarPreset(p));
+    const x = boton('×', 'preset-x', () => eliminarPreset(p));
+    x.setAttribute('aria-label', `Eliminar preset ${p.name}`);
+    cont.append(b, x);
+    return cont;
+  }));
+}
+
+async function cargarPresets() {
+  $('#f-preset-msg').textContent = '';
+  try { state.presets = await Storage.listPresets(); }
+  catch { state.presets = []; $('#f-preset-msg').textContent = 'No se pudieron cargar los presets (¿ejecutaste la migración de Supabase?).'; }
+  renderPresets();
+}
+
+// El estampado actual como archivo: el recién elegido o, si la tarjeta ya tenía uno, el guardado.
+async function blobDePatron() {
+  if (state.patronBlob) return state.patronBlob;
+  const url = state.editing && !state.quitarPatron ? state.editing.patternUrl : null;
+  return url ? (await fetch(url)).blob() : null;
+}
+
+async function aplicarPreset(p) {
+  const msg = $('#f-preset-msg');
+  msg.textContent = '';
+  state.custom = { papel: p.paper, lazo: p.ribbon, objetivo: 'papel' };
+  document.querySelector('input[name="f-color"][value="custom"]').checked = true;
+  $('#f-pat-gap').value = p.pattern_gap;
+  $('#f-pat-size').value = p.pattern_size;
+  $('#f-pat-rot').value = p.pattern_rot;
+  $('#f-pat-op').value = p.pattern_op;
+  $('#f-pat-modo').value = p.pattern_mode;
+  $('#f-pat-op').dispatchEvent(new Event('input')); // refresca los números junto a los deslizadores
+  limpiarImagen(SLOTS.patron);
+  $('#f-patron').value = '';
+  state.quitarPatron = false;
+  if (p.patternUrl) {
+    try {
+      const blob = await (await fetch(p.patternUrl)).blob();
+      state.patronBlob = blob; // se sube como una copia propia de la tarjeta
+      state.patronUrl = URL.createObjectURL(blob);
+      $(SLOTS.patron.info).textContent = 'Estampado del preset.';
+      $('#f-patron-bloque').open = true;
+    } catch { msg.textContent = 'No se pudo cargar el estampado del preset.'; }
+  } else if (state.editing?.patternUrl) {
+    state.quitarPatron = true; // el preset no lleva estampado
+  }
+  actualizarPanelCustom();
+  actualizarPreviewPatron();
+}
+
+async function eliminarPreset(p) {
+  if (!confirm(`¿Eliminar el preset «${p.name}»?`)) return;
+  try {
+    await Storage.deletePreset(p);
+    state.presets = state.presets.filter((x) => x.id !== p.id);
+    renderPresets();
+  } catch (err) { $('#f-preset-msg').textContent = `No se pudo eliminar: ${err.message}`; }
+}
+
+function initPersonalizado() {
+  // Cuadrícula de colores: una columna de grises + 24 tonos, de claro (arriba) a oscuro (abajo).
+  const filas = 10;
+  const celdas = [];
+  for (let f = 0; f < filas; f++) {
+    celdas.push(hslAHex(0, 0, 0.97 - f * 0.105));
+    for (let i = 0; i < 24; i++) celdas.push(hslAHex(i * 15, 0.78, 0.93 - f * 0.09));
+  }
+  $('#f-rejilla').replaceChildren(...celdas.map((hex) => {
+    const b = el('button', 'celda');
+    b.type = 'button';
+    b.dataset.hex = hex;
+    b.style.background = hex;
+    b.title = hex;
+    b.setAttribute('aria-label', hex);
+    return b;
+  }));
+  $('#f-rejilla').addEventListener('click', (e) => { const b = e.target.closest('.celda'); if (b) elegirColor(b.dataset.hex); });
+  document.querySelectorAll('.cust-tabs button').forEach((b) => b.addEventListener('click', () => {
+    state.custom.objetivo = b.dataset.obj;
+    actualizarPanelCustom();
+  }));
+  $('#f-hex').addEventListener('input', () => {
+    let v = $('#f-hex').value.trim().toLowerCase();
+    if (v && !v.startsWith('#')) v = `#${v}`;
+    if (hexOk(v)) elegirColor(v);
+  });
+
+  $('#f-preset-guardar').addEventListener('click', async () => {
+    const msg = $('#f-preset-msg');
+    const nombre = $('#f-preset-nombre').value.trim();
+    if (!nombre) { msg.textContent = 'Escribe un nombre para el preset.'; return; }
+    msg.textContent = 'Guardando…';
+    try {
+      const e = envolturaForm();
+      const incluir = $('#f-preset-patron').checked;
+      const p = await Storage.createPreset({
+        name: nombre, paper: e.papel, ribbon: e.lazo,
+        patternBlob: incluir ? await blobDePatron() : null,
+        pattern_gap: Number($('#f-pat-gap').value), pattern_size: Number($('#f-pat-size').value),
+        pattern_rot: Number($('#f-pat-rot').value), pattern_op: Number($('#f-pat-op').value),
+        pattern_mode: $('#f-pat-modo').value
+      });
+      state.presets.unshift(p);
+      renderPresets();
+      $('#f-preset-nombre').value = '';
+      msg.textContent = `Preset «${nombre}» guardado.`;
+    } catch (err) { msg.textContent = `No se pudo guardar: ${err.message}`; }
+  });
 }
 
 // Controles del estampado: sliders, botón de quitar y vista previa en vivo.
@@ -362,9 +565,9 @@ function initFormulario() {
       imageBlob: state.imagenBlob,     // null al editar sin cambiar la imagen
       revealBlob: state.sorpresaBlob,  // idem para la imagen sorpresa
       wrapped: $('#f-envuelta').checked,
-      wrap_color: $('#f-envuelta').checked
-        ? (document.querySelector('input[name="f-color"]:checked')?.value || ENVOLTURA_DEFECTO)
-        : null,
+      wrap_color: colorElegido(),
+      wrap_paper: colorElegido() === 'custom' ? state.custom.papel : null,
+      wrap_ribbon: colorElegido() === 'custom' ? state.custom.lazo : null,
       patternBlob: $('#f-envuelta').checked ? state.patronBlob : null,
       quitarPatron: state.quitarPatron,
       pattern_gap: Number($('#f-pat-gap').value),
@@ -436,7 +639,7 @@ function boton(texto, className, onClick) {
 }
 
 function etiquetaEnvuelta(card) {
-  const e = envoltura(card.wrap_color);
+  const e = envolturaDe(card);
   const tag = el('span', 'post-env', 'Envuelta');
   tag.style.setProperty('--env', e.papel);
   tag.style.setProperty('--env-texto', e.texto);
@@ -583,7 +786,7 @@ let teselaPrev = null;
 async function actualizarPreviewPatron() {
   const cont = $('#f-pat-preview');
   if (!cont) return;
-  const e = envoltura(document.querySelector('input[name="f-color"]:checked')?.value);
+  const e = envolturaForm();
   cont.style.setProperty('--env', e.papel);
   cont.style.setProperty('--lazo', e.lazo);
   cont.style.setProperty('--lazo-osc', e.lazoOsc);
@@ -608,7 +811,7 @@ function crearPostEnvuelto(card) {
   const post = el('article', 'post post-envuelto');
   post.dataset.id = card.id;
 
-  const e = envoltura(card.wrap_color);
+  const e = envolturaDe(card);
   const papel = el('button', 'envoltura');
   papel.type = 'button';
   papel.setAttribute('aria-label', 'Desenvolver el regalo');
@@ -813,6 +1016,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   initModo();
   initColoresEnvoltura();
   initPatron();
+  initPersonalizado();
 
   // Importante: no llamar a Supabase directamente dentro del callback; se difiere.
   Storage.onAuthChange((session) => setTimeout(() => applySession(session), 0));
