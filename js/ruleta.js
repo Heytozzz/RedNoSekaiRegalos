@@ -6,6 +6,8 @@
   const clave = 'rns_ruleta';
   let opciones = {};
   try { opciones = JSON.parse(leerLS(clave)) || {}; } catch {}
+  // La versión anterior guardaba false incluso al cambiar solo los tiempos.
+  if (opciones.version !== 2) opciones['r-unicos'] = true;
   function cargar() {
     for (const c of campos) {
       const valor = opciones[c.id];
@@ -19,7 +21,6 @@
   cargar();
 
   let audio, frame, espera, anterior, cartas, posicion, giro, pantallaPropia;
-  const usados = new Set();
   const puestos = new Map();
   function activarAudio() {
     if (!$('#r-sonido').checked) return;
@@ -95,7 +96,7 @@
     giro = null;
     posicion = 0;
     ajustes.disabled = girar.disabled = false;
-    cartas = state.cards.filter(c => !$('#r-unicos').checked || !usados.has(c.id));
+    cartas = state.cards.filter(c => !$('#r-unicos').checked || !reveladas.has(c.id));
     girar.textContent = cartas.length ? 'Girar ruleta' : 'Nueva ronda';
     estado.textContent = cartas.length ? (cartas.length === 1 ? '1 regalo' : cartas.length + ' regalos') : '¡Ronda completa!';
     if (!cartas.length) return;
@@ -105,7 +106,7 @@
 
   girar.onclick = () => {
     if (giro) return;
-    if (!cartas.length) { usados.clear(); preparar(); return; }
+    if (!cartas.length) { reenvolver(state.cards.map(c => c.id)); preparar(); return; }
     activarAudio();
     if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
       document.documentElement.requestFullscreen().then(() => {
@@ -135,12 +136,13 @@
   function abrir() {
     if (!dlg.open || !giro) return;
     const card = cartas[giro.fin % cartas.length];
-    if ($('#r-unicos').checked) usados.add(card.id);
-    if (esEnvuelta(card)) {
-      reveladas.add(card.id);
-      guardarReveladas();
-      renderFeed();
+    if ($('#r-unicos').checked && reveladas.has(card.id)) {
+      preparar(); // Se abrió en otra pestaña mientras giraba.
+      return;
     }
+    const estabaEnvuelta = esEnvuelta(card);
+    registrarApertura(card);
+    if (estabaEnvuelta) renderFeed();
     abrirVisor(card, true);
     $('#dlg-ver').addEventListener('close', () => {
       if (dlg.open) { preparar(); girar.focus(); }
@@ -166,11 +168,15 @@
     cinta.replaceChildren();
     salirPantalla();
   };
+  window.addEventListener('storage', (evento) => {
+    if (dlg.open && !giro && !menu.open && (evento.key === LS_REVELADAS || evento.key === null)) preparar();
+  });
   ajustes.onclick = () => menu.showModal();
   $('#r-cancelar').onclick = () => menu.close();
   menu.onclose = cargar;
   menu.querySelector('form').onsubmit = () => {
     opciones = Object.fromEntries(campos.map(c => [c.id, c.type === 'checkbox' ? c.checked : c.valueAsNumber]));
+    opciones.version = 2;
     escribirLS(clave, JSON.stringify(opciones));
     activarAudio();
     preparar();

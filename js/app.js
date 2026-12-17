@@ -86,10 +86,22 @@ const state = {
 // Ids que ya se animaron: así la entrada no se repite al filtrar ni al volver a pintar el feed.
 const animados = new Set();
 
-// Tarjetas envueltas que este navegador ya desenvolvió. Los visitantes la guardan en el
-// navegador; a los editores no se les guarda, para que puedan previsualizar las envolturas.
-let reveladas = cargarReveladas();
-const guardarReveladas = () => { if (!state.editor) escribirLS(LS_REVELADAS, JSON.stringify([...reveladas])); };
+// El feed y la ruleta comparten el estado de apertura de este navegador.
+const reveladas = cargarReveladas();
+const guardarReveladas = () => escribirLS(LS_REVELADAS, JSON.stringify([...reveladas]));
+
+function registrarApertura(card) {
+  if (reveladas.has(card.id)) return;
+  reveladas.add(card.id);
+  guardarReveladas();
+}
+
+window.addEventListener('storage', (evento) => {
+  if (evento.key !== LS_REVELADAS && evento.key !== null) return;
+  reveladas.clear();
+  cargarReveladas().forEach(id => reveladas.add(id));
+  renderFeed();
+});
 
 // Hay controles de edición solo si la cuenta es de editor Y el switch está en "Modo editor".
 const editando = () => state.editor && state.modoEditor;
@@ -120,7 +132,6 @@ function initModo() {
   $('#sw-editor').addEventListener('change', (e) => {
     state.modoEditor = e.target.checked;
     escribirLS(LS_MODO, state.modoEditor ? '1' : '0');
-    reveladas = cargarReveladas(); // lo que el editor desenvolvió "de prueba" vuelve a envolverse
     renderAuth();
     renderFeed();
   });
@@ -828,6 +839,7 @@ function crearPostEnvuelto(card) {
 
 // Vuelve a envolver las tarjetas indicadas (en este navegador) y repinta el feed.
 function reenvolver(ids) {
+  state.filtro = null;
   ids.forEach((id) => reveladas.delete(id));
   guardarReveladas();
   renderFeed();
@@ -839,8 +851,7 @@ function desenvolver(card, post) {
   post.dataset.abriendo = '1';
   const papel = post.querySelector('.envoltura');
 
-  reveladas.add(card.id);
-  guardarReveladas();
+  registrarApertura(card);
 
   const debajo = crearPost(card); // ya revelada: se pinta normal
   let hecho = false;
@@ -947,6 +958,7 @@ function celebrarNueva(id) {
 // ---------- Visor: abrir una tarjeta ----------
 function abrirVisor(card, desdeRuleta = false) {
   const dlg = $('#dlg-ver');
+  if (!desdeRuleta && !editando()) registrarApertura(card);
   dlg.classList.toggle('premio', desdeRuleta);
   const hijos = [];
   // Si la tarjeta tiene imagen sorpresa se muestra esa; las tarjetas antiguas usan la de portada.
