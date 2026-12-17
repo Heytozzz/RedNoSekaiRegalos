@@ -479,7 +479,11 @@ function crearPost(card) {
   const cuerpo = el('div', 'post-cuerpo');
   cuerpo.append(el('strong', 'post-titulo', card.title));
   if (card.description) cuerpo.append(el('p', 'post-desc', card.description));
-  cuerpo.append(boton('Abrir regalo', 'btn-abrir', () => abrirVisor(card)));
+  const fila = el('div', 'post-botones');
+  fila.append(boton('Abrir regalo', 'btn-abrir', () => abrirVisor(card)));
+  // Tarjeta con envoltura ya desenvuelta (en vista de visitante): se puede volver a envolver.
+  if (card.wrapped && !editando()) fila.append(boton('Volver a envolver', 'btn-reenvolver', () => reenvolver([card.id])));
+  cuerpo.append(fila);
   post.append(cuerpo);
   return post;
 }
@@ -619,6 +623,13 @@ function crearPostEnvuelto(card) {
   return post;
 }
 
+// Vuelve a envolver las tarjetas indicadas (en este navegador) y repinta el feed.
+function reenvolver(ids) {
+  ids.forEach((id) => reveladas.delete(id));
+  guardarReveladas();
+  renderFeed();
+}
+
 // Animación: el moño sale volando, el papel se abre por la mitad y debajo aparece la tarjeta entera.
 function desenvolver(card, post) {
   if (post.dataset.abriendo) return;
@@ -667,7 +678,12 @@ function renderFiltros() {
   if (state.filtro && !destinatarios.includes(state.filtro)) state.filtro = null;
 
   const hay = destinatarios.length >= 2;
-  $('#barra-filtros').hidden = !hay;
+  const nRev = editando() ? 0 : state.cards.filter((c) => c.wrapped && reveladas.has(c.id)).length;
+  $('#btn-filtros').hidden = !hay;
+  const todos = $('#btn-reenvolver-todos');
+  todos.hidden = nRev === 0;
+  todos.textContent = `Volver a envolver todos (${nRev})`;
+  $('#barra-filtros').hidden = !hay && nRev === 0;
   cont.hidden = !hay || !state.filtrosAbiertos;
   const btn = $('#btn-filtros');
   btn.textContent = state.filtro ? `Filtrando: ${state.filtro}` : 'Filtrar por nombre';
@@ -734,6 +750,9 @@ function abrirVisor(card) {
     const img = el('img', 'ver-img');
     img.src = srcVisor;
     img.alt = card.title;
+    img.tabIndex = 0;
+    img.setAttribute('role', 'button');
+    img.title = 'Clic para ver a pantalla completa';
     hijos.push(img);
   }
   const titulo = el('h2', 'ver-titulo', card.title);
@@ -752,6 +771,24 @@ function abrirVisor(card) {
 }
 
 function initVisor() {
+  $('#btn-reenvolver-todos').addEventListener('click', () => reenvolver(state.cards.filter((c) => c.wrapped).map((c) => c.id)));
+
+  // Segundo clic: la imagen ampliada pasa a pantalla completa.
+  const full = $('#dlg-full');
+  const abrirCompleta = (img) => {
+    $('#full-img').src = img.src;
+    $('#full-img').alt = img.alt;
+    full.showModal();
+    full.requestFullscreen?.().catch(() => {}); // si el navegador no lo permite, queda cubriendo toda la ventana
+  };
+  $('#ver-contenido').addEventListener('click', (e) => { if (e.target.classList.contains('ver-img')) abrirCompleta(e.target); });
+  $('#ver-contenido').addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('ver-img')) { e.preventDefault(); abrirCompleta(e.target); }
+  });
+  full.addEventListener('click', () => full.close());
+  full.addEventListener('close', () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); });
+  // Un solo Esc: al salir del modo pantalla completa del navegador, también se cierra el visor
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && full.open) full.close(); });
   $('#btn-filtros').addEventListener('click', () => { state.filtrosAbiertos = !state.filtrosAbiertos; renderFiltros(); });
   const dlg = $('#dlg-ver');
   $('#ver-cerrar').addEventListener('click', () => dlg.close());

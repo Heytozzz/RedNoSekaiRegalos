@@ -28,7 +28,7 @@
 
   <main>
     <p id="estado" role="status"></p>
-    <div id="barra-filtros" hidden><button id="btn-filtros" class="chip" type="button" aria-expanded="false" aria-controls="filtros">Filtrar por nombre</button></div>
+    <div id="barra-filtros" hidden><button id="btn-filtros" class="chip" type="button" aria-expanded="false" aria-controls="filtros">Filtrar por nombre</button><button id="btn-reenvolver-todos" class="chip" type="button" hidden>Volver a envolver todos</button></div>
     <section id="filtros" hidden></section>
     <section id="feed" aria-live="polite">
       <p id="feed-vacio">Aún no hay regalos. ¡Crea la primera tarjeta!</p>
@@ -138,6 +138,11 @@
     <span class="chispa c2" aria-hidden="true"></span>
     <span class="chispa c3" aria-hidden="true"></span>
     <span class="chispa c4" aria-hidden="true"></span>
+  </dialog>
+
+  <!-- Imagen ampliada a pantalla completa (clic en la imagen del visor) -->
+  <dialog id="dlg-full" aria-label="Imagen a pantalla completa">
+    <img id="full-img" alt="">
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
