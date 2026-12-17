@@ -27,6 +27,7 @@
   </header>
 
   <main>
+    <button id="btn-ruleta" type="button" hidden>Ruleta de regalos</button>
     <p id="estado" role="status"></p>
     <div id="barra-filtros" hidden><button id="btn-filtros" class="chip" type="button" aria-expanded="false" aria-controls="filtros">Filtrar por nombre</button><button id="btn-reenvolver-todos" class="chip" type="button" hidden>Volver a envolver todos</button></div>
     <section id="filtros" hidden></section>
@@ -153,6 +154,36 @@
     </form>
   </dialog>
 
+  <dialog id="ruleta" aria-labelledby="r-titulo">
+    <header>
+      <button id="r-salir">Volver</button>
+      <button id="r-ajustes">Ajustes</button>
+    </header>
+    <div class="r-centro">
+      <h2 id="r-titulo">Ruleta de regalos</h2>
+      <p id="r-estado" role="status"></p>
+      <div id="r-cinta" aria-hidden="true" inert></div>
+      <button id="r-girar">Girar ruleta</button>
+    </div>
+  </dialog>
+  <dialog id="r-menu" aria-labelledby="r-config">
+    <form method="dialog">
+      <h2 id="r-config">Ajustes de la ruleta</h2>
+      <label>Giro rápido (segundos)
+        <input id="r-rapido" type="number" min="1" max="60" step="0.1" value="3" required>
+      </label>
+      <label>Frenado (segundos)
+        <input id="r-freno" type="number" min="1" max="60" step="0.1" value="5" required>
+      </label>
+      <label>Pausa antes de abrir (segundos)
+        <input id="r-pausa" type="number" min="0" max="10" step="0.1" value="0.8" required>
+      </label>
+      <label><input id="r-sonido" type="checkbox" checked> Sonido de clic</label>
+      <label><input id="r-unicos" type="checkbox"> Sin repetir hasta completar la ronda</label>
+      <menu><button type="button" id="r-cancelar">Cancelar</button><button>Guardar</button></menu>
+    </form>
+  </dialog>
+
   <!-- Visor de regalo (al abrir una tarjeta) -->
   <dialog id="dlg-ver" aria-labelledby="ver-titulo">
     <button type="button" id="ver-cerrar" aria-label="Cerrar">&times;</button>
@@ -173,5 +204,6 @@
   <script src="js/storage.js"></script>
   <script src="js/efectos.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/ruleta.js"></script>
 </body>
 </html>

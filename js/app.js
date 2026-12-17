@@ -900,6 +900,7 @@ function renderFiltros() {
 }
 
 function renderFeed() {
+  $('#btn-ruleta').hidden = !state.cards.length;
   renderFiltros();
   const feed = $('#feed');
   const vacio = $('#feed-vacio');
@@ -944,8 +945,9 @@ function celebrarNueva(id) {
 }
 
 // ---------- Visor: abrir una tarjeta ----------
-function abrirVisor(card) {
+function abrirVisor(card, desdeRuleta = false) {
   const dlg = $('#dlg-ver');
+  dlg.classList.toggle('premio', desdeRuleta);
   const hijos = [];
   // Si la tarjeta tiene imagen sorpresa se muestra esa; las tarjetas antiguas usan la de portada.
   const srcVisor = card.revealUrl || card.imageUrl;
@@ -982,14 +984,14 @@ function initVisor() {
     $('#full-img').src = img.src;
     $('#full-img').alt = img.alt;
     full.showModal();
-    full.requestFullscreen?.().catch(() => {}); // si el navegador no lo permite, queda cubriendo toda la ventana
+    if (!document.fullscreenElement) full.requestFullscreen?.().catch(() => {}); // si el navegador no lo permite, queda cubriendo toda la ventana
   };
   $('#ver-contenido').addEventListener('click', (e) => { if (e.target.classList.contains('ver-img')) abrirCompleta(e.target); });
   $('#ver-contenido').addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.classList.contains('ver-img')) { e.preventDefault(); abrirCompleta(e.target); }
   });
   full.addEventListener('click', () => full.close());
-  full.addEventListener('close', () => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); });
+  full.addEventListener('close', () => { if (document.fullscreenElement === full) document.exitFullscreen().catch(() => {}); });
   // Un solo Esc: al salir del modo pantalla completa del navegador, también se cierra el visor
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && full.open) full.close(); });
   $('#btn-filtros').addEventListener('click', () => { state.filtrosAbiertos = !state.filtrosAbiertos; renderFiltros(); });
