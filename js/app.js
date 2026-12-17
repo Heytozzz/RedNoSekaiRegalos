@@ -10,7 +10,18 @@ const ENVOLTURAS = {
   azul:     { nombre: 'Azul noche',      papel: '#27396b', lazo: '#c9d3e6', lazoOsc: '#8f9fc4', texto: '#eef4ff' },
   rosa:     { nombre: 'Rosa pastel',     papel: '#f2b8c6', lazo: '#2f5d46', lazoOsc: '#1f4033', texto: '#4a2230' },
   crema:    { nombre: 'Crema',           papel: '#f5e9d4', lazo: '#b8323f', lazoOsc: '#8c1c2c', texto: '#4a2230' },
-  dorado:   { nombre: 'Dorado',          papel: '#d9b36a', lazo: '#8c1c2c', lazoOsc: '#5e1220', texto: '#2a121b' }
+  dorado:   { nombre: 'Dorado',          papel: '#d9b36a', lazo: '#8c1c2c', lazoOsc: '#5e1220', texto: '#2a121b' },
+  vino:     { nombre: 'Vino',            papel: '#6e1f33', lazo: '#e8c883', lazoOsc: '#b8923f', texto: '#fff1dc' },
+  morado:   { nombre: 'Morado',          papel: '#5b3a8c', lazo: '#e9d9a6', lazoOsc: '#b9a560', texto: '#f3ecff' },
+  lila:     { nombre: 'Lila',            papel: '#c9b3e6', lazo: '#4b2a6e', lazoOsc: '#341b50', texto: '#2a1745' },
+  celeste:  { nombre: 'Celeste',         papel: '#a9cfee', lazo: '#ffffff', lazoOsc: '#cfd8e6', texto: '#1f3350' },
+  turquesa: { nombre: 'Turquesa',        papel: '#1f8a8a', lazo: '#f5e9d4', lazoOsc: '#cdbb96', texto: '#eafffb' },
+  menta:    { nombre: 'Menta',           papel: '#a8dcc4', lazo: '#c4505f', lazoOsc: '#8c1c2c', texto: '#1f4033' },
+  naranja:  { nombre: 'Naranja',         papel: '#d9722b', lazo: '#2a3a55', lazoOsc: '#1b2740', texto: '#fff1dc' },
+  coral:    { nombre: 'Coral',           papel: '#ee7a6b', lazo: '#f5e9d4', lazoOsc: '#d7c7a8', texto: '#4a2230' },
+  negro:    { nombre: 'Negro',           papel: '#1c1c22', lazo: '#d9b36a', lazoOsc: '#a07d34', texto: '#f5e9d4' },
+  blanco:   { nombre: 'Blanco',          papel: '#f4f4f1', lazo: '#b8323f', lazoOsc: '#8c1c2c', texto: '#2a121b' },
+  plata:    { nombre: 'Plata',           papel: '#b9bec9', lazo: '#27396b', lazoOsc: '#1b284d', texto: '#1b2233' }
 };
 const ENVOLTURA_DEFECTO = 'rojo';
 const envoltura = (clave) => ENVOLTURAS[clave] || ENVOLTURAS[ENVOLTURA_DEFECTO];
@@ -162,8 +173,8 @@ const SLOTS = {
     input: '#f-sorpresa', preview: '#f-preview-sorpresa', info: '#f-info-sorpresa',
     blob: 'sorpresaBlob', url: 'sorpresaUrl',
     actual: (c) => c.revealUrl,
-    aviso: 'Imagen sorpresa actual. Elige otra solo si quieres cambiarla.',
-    avisoVacio: 'Esta tarjeta aún no tiene imagen sorpresa: al abrirla se verá la imagen de portada.'
+    aviso: 'Imagen ampliada actual. Elige otra solo si quieres cambiarla.',
+    avisoVacio: 'Esta tarjeta aún no tiene imagen ampliada: al abrirla se verá la portada.'
   },
   patron: { // sin <img> propio: se ve en la vista previa del papel
     input: '#f-patron', info: '#f-info-patron',
@@ -237,12 +248,12 @@ function abrirFormulario(card = null) {
   $('#f-pat-size').value = card?.pattern_size ?? 28;
   $('#f-pat-rot').value = card?.pattern_rot ?? 0;
   $('#f-pat-op').value = card?.pattern_op ?? 100;
+  $('#f-patron-bloque').open = !!card?.patternUrl; // el estampado va plegado salvo que la tarjeta ya tenga uno
   $('#f-pat-modo').value = card?.pattern_mode ?? 'soft-light';
   $('#f-msg').textContent = '';
   setEnvoltura(card ? !!card.wrapped : false, card?.wrap_color);
   $('#dlg-titulo').textContent = card ? 'Editar tarjeta' : 'Nueva tarjeta';
   $('#f-imagen').required = !card; // al editar, las imágenes son opcionales
-  $('#f-sorpresa').required = !card;
 
   if (card) {
     $('#f-titulo').value = card.title;
@@ -339,7 +350,6 @@ function initFormulario() {
 
     if (!editando()) { msg.textContent = 'No tienes permiso de editor.'; return; }
     if (!tarjetaEditada && !state.imagenBlob) { msg.textContent = 'Elige una imagen de portada válida.'; return; }
-    if (!tarjetaEditada && !state.sorpresaBlob) { msg.textContent = 'Elige una imagen sorpresa válida.'; return; }
 
     const title = $('#f-titulo').value.trim();
     const recipient = $('#f-destinatario').value.trim();
@@ -656,7 +666,12 @@ function renderFiltros() {
     .sort((a, b) => a.localeCompare(b, 'es'));
   if (state.filtro && !destinatarios.includes(state.filtro)) state.filtro = null;
 
-  cont.hidden = destinatarios.length < 2;
+  const hay = destinatarios.length >= 2;
+  $('#barra-filtros').hidden = !hay;
+  cont.hidden = !hay || !state.filtrosAbiertos;
+  const btn = $('#btn-filtros');
+  btn.textContent = state.filtro ? `Filtrando: ${state.filtro}` : 'Filtrar por nombre';
+  btn.setAttribute('aria-expanded', String(!cont.hidden));
   const chip = (texto, valor) => {
     const b = boton(texto, 'chip', () => { state.filtro = valor; renderFeed(); });
     b.setAttribute('aria-pressed', String(state.filtro === valor));
@@ -723,19 +738,21 @@ function abrirVisor(card) {
   }
   const titulo = el('h2', 'ver-titulo', card.title);
   titulo.id = 'ver-titulo';
-  const cuerpo = el('div', 'ver-cuerpo');
+  const cuerpo = el('div', 'ver-cuerpo ver-carta');
   cuerpo.append(
     el('p', 'ver-para', `Para ${card.recipient}`),
     titulo
   );
   if (card.description) cuerpo.append(el('p', 'ver-desc', card.description));
   hijos.push(cuerpo);
+  $('#ver-contenido').classList.toggle('sin-img', !srcVisor);
   $('#ver-contenido').replaceChildren(...hijos);
   dlg.showModal();
   $('#ver-contenido').scrollTop = 0;
 }
 
 function initVisor() {
+  $('#btn-filtros').addEventListener('click', () => { state.filtrosAbiertos = !state.filtrosAbiertos; renderFiltros(); });
   const dlg = $('#dlg-ver');
   $('#ver-cerrar').addEventListener('click', () => dlg.close());
   // Clic en el fondo oscuro (el diálogo no tiene padding, así que el objetivo es el propio diálogo)

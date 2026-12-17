@@ -8,7 +8,7 @@
   <title>RedNoSekai Regalos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&family=Playfair+Display:wght@500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&family=Playfair+Display:wght@500;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -28,7 +28,8 @@
 
   <main>
     <p id="estado" role="status"></p>
-    <section id="filtros"></section>
+    <div id="barra-filtros" hidden><button id="btn-filtros" class="chip" type="button" aria-expanded="false" aria-controls="filtros">Filtrar por nombre</button></div>
+    <section id="filtros" hidden></section>
     <section id="feed" aria-live="polite">
       <p id="feed-vacio">Aún no hay regalos. ¡Crea la primera tarjeta!</p>
     </section>
@@ -55,17 +56,22 @@
     <form id="form-tarjeta">
       <h2 id="dlg-titulo">Nueva tarjeta</h2>
 
-      <label>Imagen de portada (la que se ve en la tarjeta)
-        <input id="f-imagen" type="file" accept="image/*" required>
-      </label>
-      <img id="f-preview" alt="Vista previa de la imagen de portada" hidden>
-      <p id="f-info" class="ayuda"></p>
-
-      <label>Imagen sorpresa (aparece al hacer clic otra vez, ya desenvuelta)
-        <input id="f-sorpresa" type="file" accept="image/*" required>
-      </label>
-      <img id="f-preview-sorpresa" alt="Vista previa de la imagen sorpresa" hidden>
-      <p id="f-info-sorpresa" class="ayuda"></p>
+      <div class="f-imagenes">
+        <div>
+          <label>Portada (se ve en la tarjeta)
+            <input id="f-imagen" type="file" accept="image/*" required>
+          </label>
+          <img id="f-preview" alt="Vista previa de la portada" hidden>
+          <p id="f-info" class="ayuda"></p>
+        </div>
+        <div>
+          <label>Ampliada (opcional; si no, se usa la portada)
+            <input id="f-sorpresa" type="file" accept="image/*">
+          </label>
+          <img id="f-preview-sorpresa" alt="Vista previa de la imagen ampliada" hidden>
+          <p id="f-info-sorpresa" class="ayuda"></p>
+        </div>
+      </div>
 
       <label>Título
         <input id="f-titulo" type="text" maxlength="120" required>
@@ -88,8 +94,10 @@
         </label>
         <div id="f-colores" role="radiogroup" aria-label="Color de la envoltura" hidden></div>
 
-        <div id="f-patron-bloque" hidden>
-          <label>Estampado del papel (opcional)
+        <details id="f-patron-bloque" hidden>
+          <summary>Estampado del papel (opcional)</summary>
+          <div class="pat-cont">
+          <label>Imagen del estampado
             <input id="f-patron" type="file" accept="image/*">
           </label>
           <p id="f-info-patron" class="ayuda"></p>
@@ -110,7 +118,8 @@
             <input id="f-pat-op" type="range" min="0" max="100" step="1" value="100">
           </label>
           <div id="f-pat-preview" role="img" aria-label="Vista previa del papel"></div>
-        </div>
+          </div>
+        </details>
       </fieldset>
 
       <p id="f-msg" role="status"></p>
